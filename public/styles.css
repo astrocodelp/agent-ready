@@ -26,10 +26,16 @@ body {
 
 a {
   color: var(--lime);
+  text-underline-offset: 0.15em;
+  transition: color 150ms ease-out;
+}
+a:hover {
+  color: var(--ivory);
 }
 
+/* Neutral, so focus never reads as another lime "needs you" mark. */
 :focus-visible {
-  outline: 2px solid var(--lime);
+  outline: 2px solid var(--ivory);
   outline-offset: 2px;
 }
 
@@ -40,6 +46,15 @@ a {
 .skip:focus {
   left: 1rem;
   top: 1rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--ivory);
+  color: var(--night);
+  border-radius: 0.5rem;
+}
+
+h2,
+h3 {
+  text-wrap: balance;
 }
 
 .top,
@@ -98,6 +113,10 @@ code {
   display: flex;
   gap: 0.5rem;
 }
+input:focus-visible {
+  outline-offset: 0;
+  border-color: var(--ivory-dim);
+}
 input {
   flex: 1;
   min-width: 0;
@@ -122,7 +141,21 @@ button,
   cursor: pointer;
   text-decoration: none;
   display: inline-block;
-  transition: transform 120ms ease-out;
+  min-height: 2.75rem;
+  transition-property: transform, background-color, border-color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+@media (hover: hover) {
+  button:hover:not(:disabled),
+  .button:hover {
+    background: var(--night-3);
+  }
+  .primary:hover:not(:disabled),
+  .button.primary:hover {
+    background: #e6ff7a;
+    border-color: #e6ff7a;
+  }
 }
 button:active,
 .button:active {
@@ -270,7 +303,12 @@ h2 {
 }
 .file pre {
   margin: 0.75rem 0;
-  max-height: 22rem;
+  /* Fixed height while Nexus streams, so the page below never jumps. */
+  height: 14rem;
+  resize: vertical;
+  max-height: 40rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
   overflow: auto;
   background: var(--night);
   border-radius: 0.5rem;
@@ -290,8 +328,14 @@ h2 {
   gap: 0.5rem;
 }
 .file .tools button {
+  min-height: 2.5rem;
   padding: 0.5rem 0.875rem;
   font-size: 0.875rem;
+}
+@media (pointer: coarse) {
+  .file .tools button {
+    min-height: 2.75rem;
+  }
 }
 
 .listing {
@@ -324,7 +368,9 @@ h2 {
 }
 button.link {
   font: inherit;
+  min-height: 0;
   padding: 0;
+  text-underline-offset: 0.15em;
   border: 0;
   background: none;
   color: var(--lime);
@@ -333,6 +379,12 @@ button.link {
 }
 button.link:active {
   transform: none;
+}
+@media (hover: hover) {
+  button.link:hover:not(:disabled) {
+    background: none;
+    color: var(--ivory);
+  }
 }
 .sr-only {
   position: absolute;
