@@ -91,7 +91,7 @@ node dist/cli.js fix https://example.com --only llms,webmcp --out out
 | `GET /api/scan?url=…` | Returns the report, evidence hash, Markdown plan and links. Add `&refresh=1` for a fresh scan. |
 | `POST /api/generate` | Streams server-sent events. Supply `url`, the reviewed `evidenceHash` and an optional nonempty `only` array drawn from `llms`, `webmcp`, `agent-card` and `listing`. A changed hash requires another review. |
 | `GET /api/status` | Lists available draft types and model availability. |
-| `POST /api/a2a` | Use [Agent Ready](public/.well-known/agent-card.json) with JSON-RPC `SendMessage` and `A2A-Version: 1.0`. One public HTTPS URL returns seven initial HTML checks, a suggested correction if needed and retest steps. Send it again for a fresh review. One of `catalog`, `services` or `general` returns a checklist and workshop link. The public interface accepts text only. |
+| `POST /api/a2a` | Use [Agent Ready](public/.well-known/agent-card.json) with JSON-RPC `SendMessage` and `A2A-Version: 1.0`. Send `hello` to check the connection without fetching a page. One public HTTPS URL returns seven initial HTML checks, a suggested correction if needed and retest steps. Send it again for a fresh review. One of `catalog`, `services` or `general` returns a checklist and workshop link. The public interface accepts text only. Set `params.configuration.acceptedOutputModes` to request `text/plain` or `application/json`. By default the response includes both. |
 | WebMCP | Compatible browsers can use `get_agent_ready_plan` for guidance or `check_ai_readiness` for a public scan on the home page. |
 
 ### Configuration

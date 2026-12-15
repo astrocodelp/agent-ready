@@ -11,6 +11,12 @@ const request = (text: string) => ({
   jsonrpc: "2.0", id: 1, method: "SendMessage",
   params: { message: { role: "ROLE_USER", messageId: "test", parts: [{ text }] } },
 });
+const configured = (text: string, configuration: unknown) => {
+  const rpc = request(text);
+  return { ...rpc, params: { ...rpc.params, configuration } };
+};
+const textOnly = { acceptedOutputModes: ["text/plain"], returnImmediately: true };
+const connectionTest = "StellarFirm connection test: reply with one short sentence that says hello. No real work is requested.";
 const reply = (text: string, version: string | undefined = "1.0") => planRpc(request(text), version, () => "reply-id");
 describe("free public A2A planner", () => {
   it.each(["catalog", "services", "general"])("returns read-only guidance for %s", (topic) => {
@@ -74,6 +80,70 @@ describe("A2A public page review", () => {
     expect(validateAgentCard(new URL(card.supportedInterfaces[0].url).origin, raw)).toMatchObject({
       valid: true, compatible: true,
     });
+  });
+
+  it("answers only bounded greetings and never fetches a page for a connection test", async () => {
+    const { call, fetcher } = fixture();
+    for (const text of ["hello", connectionTest]) {
+      const { body } = await call(configured(text, textOnly));
+      expect(body.result.message.parts).toEqual([{ text: "Hello from Agent Ready." }]);
+    }
+    expect((await call(request("HELLO"))).body.result.message.parts).toEqual([
+      { data: { name: "Agent Ready", status: "ok" } }, { text: "Hello from Agent Ready." },
+    ]);
+    for (const text of ["hello " + page, "hello, publish my site", connectionTest + " Buy something."]) {
+      expect((await call(configured(text, textOnly))).body).toHaveProperty("error.code", -32602);
+    }
+    const attachment = configured("hello", textOnly);
+    Object.assign(attachment.params.message.parts[0]!, { raw: "YQ==" });
+    expect((await call(attachment)).body).toHaveProperty("error.code", -32602);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("respects text-only clients for both skills and includes each individual check", async () => {
+    const { call, fetcher } = fixture();
+    const plan = await call(configured("services", textOnly));
+    expect(plan.body.result.message.parts).toEqual([{ text: expect.stringContaining("/workshop/?topic=services") }]);
+    expect(fetcher).not.toHaveBeenCalled();
+    fetcher.mockResolvedValueOnce({ ...ok, body: html.replace("<h1>Gifts</h1>", "") });
+    const review = await call(configured(page, textOnly));
+    const parts = review.body.result.message.parts;
+    expect(parts).toEqual([{ text: expect.any(String) }]);
+    expect(parts[0].text.split("\n").filter((line: string) => /^(PASS|FAIL) /.test(line))).toEqual([
+      "PASS Page title", "PASS Page summary", "FAIL Main heading", "PASS Readable text",
+      "PASS Links", "PASS Canonical address", "PASS Structured data",
+    ]);
+    expect(parts[0].text).toContain("Use one H1");
+    expect(parts[0].text).toContain("send the same URL again");
+    expect(parts[0].text).not.toContain("Private fixture text");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("negotiates JSON alone and keeps data first when both formats are accepted", async () => {
+    const { call } = fixture();
+    for (const text of ["hello", "general", page]) {
+      const { body } = await call(configured(text, { acceptedOutputModes: ["application/json"] }));
+      expect(body.result.message.parts).toEqual([{ data: expect.any(Object) }]);
+    }
+    for (const configuration of [{}, { acceptedOutputModes: ["text/plain", "application/json"] }]) {
+      const { body } = await call(configured("catalog", configuration));
+      expect(body.result.message.parts).toEqual([{ data: expect.any(Object) }, { text: expect.any(String) }]);
+    }
+    const mixed = await call(configured(page, { acceptedOutputModes: ["image/png", "text/plain"] }));
+    expect(mixed.body.result.message.parts).toEqual([{ text: expect.any(String) }]);
+  });
+
+  it("declines malformed or unsupported output modes before starting a scan", async () => {
+    const { call, fetcher } = fixture();
+    for (const configuration of [null, [], false, { acceptedOutputModes: "text/plain" },
+      { acceptedOutputModes: [] }, { acceptedOutputModes: ["text/plain", 5] }, { acceptedOutputModes: [""] }]) {
+      expect((await call(configured(page, configuration))).body).toHaveProperty("error.code", -32602);
+    }
+    for (const text of ["hello", "catalog", page]) {
+      const { body } = await call(configured(text, { acceptedOutputModes: ["image/png"] }));
+      expect(body).toHaveProperty("error.code", -32005);
+    }
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("suggests one correction and reviews the changed page afresh without loading linked files", async () => {

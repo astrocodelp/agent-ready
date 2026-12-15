@@ -31,11 +31,29 @@ const guides = {
 export const a2aError = (id: Id, code: number, message: string) =>
   ({ jsonrpc: "2.0", id, error: { code, message } });
 
-function answer(id: Id, messageId: string, data: object, text: string) {
+const connectionTest = "StellarFirm connection test: reply with one short sentence that says hello. No real work is requested.";
+type OutputMode = "both" | "text" | "json";
+
+function publicOutputMode(configuration: unknown): OutputMode | "invalid" | "unsupported" {
+  if (configuration === undefined) return "both";
+  const config = object(configuration);
+  if (!config) return "invalid";
+  const modes = config.acceptedOutputModes;
+  if (modes === undefined) return "both";
+  if (!Array.isArray(modes) || !modes.length || modes.some(mode => typeof mode !== "string" || !mode.trim()))
+    return "invalid";
+  const accepted = new Set(modes.map(mode => mode.trim().toLowerCase()));
+  const json = accepted.has("application/json");
+  if (accepted.has("text/plain")) return json ? "both" : "text";
+  return json ? "json" : "unsupported";
+}
+
+function answer(id: Id, messageId: string, data: object, text: string, output: OutputMode = "both") {
   // The browser planner reads the structured part at index 0.
+  const parts = output === "text" ? [{ text }] : output === "json" ? [{ data }] : [{ data }, { text }];
   return {
     jsonrpc: "2.0", id,
-    result: { message: { role: "ROLE_AGENT", messageId, parts: [{ data }, { text }] } },
+    result: { message: { role: "ROLE_AGENT", messageId, parts } },
   };
 }
 
@@ -75,11 +93,16 @@ export function planRpc(
   if (typeof part?.text !== "string" || part.text.length > 1024 ||
       Object.keys(part).some(key => !["text", "mediaType", "metadata"].includes(key)) ||
       (part.mediaType !== undefined && part.mediaType !== "text/plain")) return invalid();
+  const output = publicOutputMode(params?.configuration);
+  if (output === "invalid") return a2aError(id, -32602, "Use a nonempty array of media types for acceptedOutputModes.");
+  if (output === "unsupported") return a2aError(id, -32005, "Choose text/plain or application/json for the reply.");
   const value = part.text.trim();
   const topic = value.toLowerCase();
+  if (topic === "hello" || value === connectionTest)
+    return answer(id, newId(), { name: "Agent Ready", status: "ok" }, "Hello from Agent Ready.", output);
   if (topic !== "catalog" && topic !== "services" && topic !== "general") {
     try {
-      return { id, scanUrl: checkedUrl(value).href };
+      return { id, scanUrl: checkedUrl(value).href, ...(output === "both" ? {} : { output }) };
     } catch {
       return invalid();
     }
@@ -95,12 +118,12 @@ export function planRpc(
   return answer(id, newId(), guide, [
     guide.firstTool, guide.prepare, guide.verify, guide.nextStep,
     guide.webMcp, guide.a2a, guide.workshop, guide.scope,
-  ].join("\n"));
+  ].join("\n"), output);
 }
 
 /** Review the initial HTML only. Do not fetch attachments, scripts or discovery files. */
 export async function reviewPageRpc(
-  { id, scanUrl }: { id: Id; scanUrl: string },
+  { id, scanUrl, output }: { id: Id; scanUrl: string; output?: OutputMode },
   fetcher: Fetcher,
   newId: () => string,
 ) {
@@ -138,6 +161,7 @@ export async function reviewPageRpc(
     ? `After the owner applies the change, send the same URL again. Confirm that “${failed.label}” passes and check for regressions.`
     : "After the next release, send the same URL again and compare the results. Test a real buyer question separately.";
   const scope = "This review covers only the initial HTML. It cannot verify assistant answers, live tools or transactions. No changes were made.";
+  const details = output === "text" ? evidence.map(check => (check.pass ? "PASS " : "FAIL ") + check.label) : [];
   return answer(id, newId(), { url: report.url, evidence, reason, correction, retest, scope },
-    [reason, correction, retest, scope].filter(Boolean).join("\n"));
+    [reason, ...details, correction, retest, scope].filter(Boolean).join("\n"), output);
 }
