@@ -51,15 +51,50 @@ export interface AppOptions {
   readonly fetcher?: Fetcher;
   readonly nexus?: NexusConfig | null;
   readonly trustProxy?: boolean;
+  /** Generations allowed per hour and per day across all visitors. */
+  readonly budget?: { readonly hourly: number; readonly daily: number };
+}
+
+/**
+ * The spend guard. Every paid Nexus call comes from a generation, so the caps
+ * are on generations: a few per visitor, a ceiling for everyone together, a
+ * cap on how many run at once, and a six-hour cache so a site generated once
+ * is replayed for free. The counts live in memory, so each running instance
+ * keeps its own; the hard stop is the spending limit on the Nexus account.
+ */
+export const LIMITS = {
+  scanPerClient: { limit: 20, windowMs: 10 * 60_000 },
+  generatePerClient: { limit: 3, windowMs: 60 * 60_000 },
+  concurrent: 4,
+  resultCacheMs: 6 * 60 * 60_000,
+} as const;
+
+function envNumber(name: string, fallback: number): number {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+export function budgetFromEnv() {
+  return {
+    hourly: envNumber("GENERATE_HOURLY_LIMIT", 30),
+    daily: envNumber("GENERATE_DAILY_LIMIT", 150),
+  };
 }
 
 export function createApp(options: AppOptions = {}) {
   const fetcher = options.fetcher ?? publicFetch;
   const nexus = options.nexus === undefined ? nexusFromEnv() : options.nexus;
   const allow = createLimiter({
-    scan: { limit: 30, windowMs: 10 * 60_000 },
-    generate: { limit: 6, windowMs: 10 * 60_000 },
+    scan: LIMITS.scanPerClient,
+    generate: LIMITS.generatePerClient,
   });
+  const budget = options.budget ?? budgetFromEnv();
+  const everyone = createLimiter({
+    hour: { limit: budget.hourly, windowMs: 60 * 60_000 },
+    day: { limit: budget.daily, windowMs: 24 * 60 * 60_000 },
+  });
+  let running = 0;
+  const generated = new Map<string, { at: number; events: unknown[] }>();
   const cache = new Map<string, { at: number; scan: ScanResult }>();
 
   async function scanCached(url: string) {
@@ -153,10 +188,6 @@ export function createApp(options: AppOptions = {}) {
           json(response, 503, { error: "Set NEXUS_API_KEY to generate files." });
           return;
         }
-        if (!allow("generate", client(request))) {
-          json(response, 429, { error: "Too many generations. Try again in a few minutes." });
-          return;
-        }
         const input = (await body(request)) as { url?: unknown; only?: unknown };
         const scan = await scanCached(typeof input.url === "string" ? input.url : "");
         if ("error" in scan) {
@@ -164,9 +195,41 @@ export function createApp(options: AppOptions = {}) {
           return;
         }
         const ids = ARTIFACTS.map((item) => item.id);
-        const only = Array.isArray(input.only)
+        const picked = Array.isArray(input.only)
           ? input.only.filter((id): id is ArtifactId => ids.includes(id as ArtifactId))
           : ids;
+        const only = picked.length ? picked : ids;
+        const cacheKey = `${scan.origin} ${[...only].sort().join(",")}`;
+        const cached = generated.get(cacheKey);
+        const sse = () =>
+          response.writeHead(200, {
+            "content-type": "text/event-stream",
+            "cache-control": "no-store",
+            connection: "keep-alive",
+          });
+        // Generated in the last six hours: replay it, no Nexus call, no quota used.
+        if (cached && Date.now() - cached.at < LIMITS.resultCacheMs) {
+          sse();
+          for (const event of cached.events) response.write(`data: ${JSON.stringify(event)}\n\n`);
+          response.end();
+          return;
+        }
+        if (!allow("generate", client(request))) {
+          json(response, 429, {
+            error: "You have generated files 3 times this hour. Try again later, or download the plan.",
+          });
+          return;
+        }
+        if (running >= LIMITS.concurrent || !everyone("hour", "all") || !everyone("day", "all")) {
+          json(response, 429, {
+            error: "Agent Ready is busy right now. Try again later, or download the plan.",
+          });
+          return;
+        }
+        running++;
+        response.on("close", () => {
+          running = Math.max(0, running - 1);
+        });
         response.writeHead(200, {
           "content-type": "text/event-stream",
           "cache-control": "no-store",
@@ -174,7 +237,11 @@ export function createApp(options: AppOptions = {}) {
         });
         const abort = new AbortController();
         response.on("close", () => abort.abort());
+        const events: unknown[] = [];
+        let failed = false;
         const send = (event: unknown) => {
+          events.push(event);
+          if ((event as { type?: string }).type === "error") failed = true;
           if (!response.writableEnded) response.write(`data: ${JSON.stringify(event)}\n\n`);
         };
         const started = Date.now();
@@ -183,9 +250,13 @@ export function createApp(options: AppOptions = {}) {
           (messages, opts) =>
             streamChat(nexus, messages, { maxTokens: opts?.maxTokens, signal: abort.signal }),
           send,
-          only.length ? only : ids,
+          only,
         );
         send({ type: "end", totalMs: Date.now() - started });
+        if (!failed && !abort.signal.aborted) {
+          if (generated.size > 200) generated.clear();
+          generated.set(cacheKey, { at: Date.now(), events });
+        }
         response.end();
         return;
       }

@@ -1,4 +1,8 @@
+import { EventEmitter } from "node:events";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
+import { createApp } from "./server.js";
 import { isPublicAddress } from "./fetcher.js";
 import type { FetchResult, Fetcher } from "./fetcher.js";
 import {
@@ -228,5 +232,69 @@ describe("Nexus stream", () => {
     const fakeFetch = (async () => new Response("no key", { status: 401 })) as unknown as typeof fetch;
     const stream = streamChat({ apiKey: "x", fetch: fakeFetch }, []);
     await expect(stream.next()).rejects.toThrow("401");
+  });
+});
+
+describe("spend guard", () => {
+  // A failing Nexus: nothing is cached, so every request counts.
+  let calls = 0;
+  const nexusFetch = (async () => {
+    calls++;
+    return new Response("busy", { status: 503 });
+  }) as unknown as typeof fetch;
+
+  async function generate(app: ReturnType<typeof createApp>, ip: string) {
+    const request = Readable.from([Buffer.from(JSON.stringify({ url: origin, only: ["llms"] }))]) as unknown as IncomingMessage;
+    Object.assign(request, { method: "POST", url: "/api/generate", headers: {}, socket: { remoteAddress: ip } });
+    let status = 0;
+    const response = Object.assign(new EventEmitter(), {
+      headersSent: false,
+      writableEnded: false,
+      setHeader() {},
+      writeHead(code: number) {
+        status = code;
+        this.headersSent = true;
+      },
+      write() {},
+      end() {
+        this.writableEnded = true;
+        this.emit("close");
+      },
+    }) as unknown as ServerResponse;
+    await app(request, response);
+    return status;
+  }
+
+  it("caps generations per visitor and for everyone together", async () => {
+    const app = createApp({
+      fetcher: site({ "/": { body: page } }),
+      nexus: { apiKey: "fw_test", model: "auto", baseUrl: "https://api.fireworks.ai/inference/v1", fetch: nexusFetch },
+      budget: { hourly: 4, daily: 100 },
+    });
+    expect([await generate(app, "1"), await generate(app, "1"), await generate(app, "1")]).toEqual([200, 200, 200]);
+    expect(await generate(app, "1")).toBe(429);
+    expect(await generate(app, "2")).toBe(200);
+    // The hourly ceiling for everyone is spent.
+    expect(await generate(app, "3")).toBe(429);
+    expect(calls).toBe(4);
+  });
+
+  it("replays a generated site from the cache without calling Nexus again", async () => {
+    let paid = 0;
+    const ok = (async () => {
+      paid++;
+      return new Response('data: {"choices":[{"delta":{"content":"```markdown\\n# Studio\\n```"}}]}\n\ndata: [DONE]\n\n', {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as unknown as typeof fetch;
+    const app = createApp({
+      fetcher: site({ "/": { body: page } }),
+      nexus: { apiKey: "fw_test", fetch: ok },
+      budget: { hourly: 1, daily: 1 },
+    });
+    expect(await generate(app, "1")).toBe(200);
+    expect(await generate(app, "2")).toBe(200);
+    expect(paid).toBe(1);
   });
 });

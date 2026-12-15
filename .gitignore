@@ -6,3 +6,4 @@ coverage/
 .env.local
 agent-ready-out/
 booster/
+.vercel/

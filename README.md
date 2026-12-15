@@ -81,6 +81,22 @@ The home page also registers a WebMCP tool, `check_ai_readiness`, so browser age
 | `NEXUS_MODEL` | `auto` by default (Nexus Auto). A Nexus key accepts only the router; a Fireworks platform key accepts any model or router id. |
 | `STELLARFIRM_URL` | `https://stellarfirm.ai` by default. Points the listing links elsewhere, for example staging. |
 | `PORT`, `TRUST_PROXY` | Server port, and whether to trust `X-Forwarded-For` for rate limits. |
+| `GENERATE_HOURLY_LIMIT`, `GENERATE_DAILY_LIMIT` | Generations for everyone together, per running instance: 30 an hour and 150 a day by default. |
+
+## Spend guard
+
+Scans cost nothing but bandwidth. Every paid Nexus call comes from a generation, so the limits sit there:
+
+- A visitor gets 3 generations an hour and 20 scans every 10 minutes.
+- Everyone together gets `GENERATE_HOURLY_LIMIT` and `GENERATE_DAILY_LIMIT` generations, and at most 4 run at once.
+- A site generated in the last 6 hours is replayed from memory with no Nexus call and no quota used.
+- Each file is capped at 3,000 output tokens, so one generation is at most 5 calls.
+
+The counts live in memory, so each running instance keeps its own. The hard stop is a spending limit on your Nexus account.
+
+## Deploy on Vercel
+
+`vercel.json` serves `public/` as static files and runs `/api/*` through `api/index.js`, the same handler as the local server. Set `NEXUS_API_KEY` as a Vercel environment variable, then run `vercel deploy --prod`.
 
 ## Limits
 
