@@ -1,0 +1,14 @@
+# Agent Ready
+
+> Agent Ready scans a public website for AI readiness and generates the fixes with Fireworks Nexus: llms.txt, an A2A Agent Card and WebMCP tools. Results link to the StellarFirm Marketplace for listing.
+
+## Use it
+
+- [Scan a site](/?url=https://example.com): add `?url=` with a public HTTPS address.
+- [Scan API](/api/scan?url=https://example.com): GET, returns JSON with the score, checks, a Markdown plan and StellarFirm links.
+- WebMCP: the home page registers `check_ai_readiness` where the browser offers `document.modelContext`.
+
+## Related
+
+- [StellarFirm Marketplace](https://stellarfirm.ai/marketplace): list A2A agents, WebMCP pages, tools and remote MCP servers.
+- [Publish a Marketplace service](https://stellarfirm.ai/docs/getting-started/external-marketplace-teams)

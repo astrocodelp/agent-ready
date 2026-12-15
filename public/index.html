@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agent Ready: AI readiness for your website and A2A agents</title>
+    <meta
+      name="description"
+      content="Scan any website for AI readiness, then generate llms.txt, an A2A Agent Card and WebMCP tools in seconds with Fireworks Nexus, and list it on the StellarFirm Marketplace."
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <span class="brand">Agent Ready</span>
+      <a class="by" href="https://stellarfirm.ai/?utm_source=agent-ready&amp;utm_medium=tool&amp;utm_campaign=fireworks-buildathon">by StellarFirm</a>
+    </header>
+    <main id="main">
+      <section class="hero">
+        <h1>Make your website and agents ready for AI</h1>
+        <p class="lead">
+          Scan a site, see what AI assistants and agents can and cannot do with it, then generate the
+          fixes in seconds: <code>llms.txt</code>, an A2A Agent Card and WebMCP tools. List the result
+          on the StellarFirm Marketplace.
+        </p>
+        <form id="scan-form" class="scan" novalidate>
+          <label for="url">Website address</label>
+          <div class="row">
+            <input
+              id="url"
+              name="url"
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              spellcheck="false"
+              placeholder="https://your-site.com"
+              required
+            />
+            <button id="scan-button" type="submit" class="primary">Scan</button>
+          </div>
+          <p id="scan-status" class="status" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section id="report" class="report" hidden aria-labelledby="report-title">
+        <div class="score-row">
+          <div class="score" aria-label="AI readiness score">
+            <span id="score-value">0</span><span class="of">/100</span>
+          </div>
+          <div>
+            <h2 id="report-title" tabindex="-1">AI readiness</h2>
+            <p id="report-url" class="muted"></p>
+          </div>
+        </div>
+        <div id="sections" class="sections"></div>
+        <div class="actions">
+          <button id="generate-button" type="button" class="primary">Generate the fixes</button>
+          <p id="generate-status" class="status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section id="files" class="files" hidden aria-labelledby="files-title">
+        <h2 id="files-title">Your files</h2>
+        <p class="muted">Written by Fireworks Nexus. Review each file before you ship it.</p>
+        <div id="file-list" class="file-list"></div>
+      </section>
+
+      <section id="next" class="next" hidden aria-labelledby="next-title">
+        <h2 id="next-title">What next</h2>
+        <div class="cards">
+          <article class="card">
+            <h3>Get listed</h3>
+            <p>Verify your domain and list your A2A agent, WebMCP page or tool, so agents and buyers find it.</p>
+            <a id="list-link" class="button primary" href="https://stellarfirm.ai/marketplace">List on StellarFirm</a>
+          </article>
+          <article class="card">
+            <h3>Let StellarFirm do it</h3>
+            <p>Give us access to your website or agents and we install the WebMCP tools and publish your Agent Card.</p>
+            <a id="setup-link" class="button" href="https://stellarfirm.ai/book-a-demo">Book a call</a>
+          </article>
+          <article class="card">
+            <h3>Just the plan</h3>
+            <p>Every gap from this scan as a step-by-step Markdown plan for your team.</p>
+            <button id="plan-button" type="button" class="button">Download the plan</button>
+          </article>
+        </div>
+      </section>
+    </main>
+    <footer class="foot">
+      <p>
+        Built with <a href="https://fireworks.ai/">Fireworks Nexus</a> for the Fireworks Ultra-fast Buildathon.
+        Open source under Apache-2.0. Made by <a href="https://stellarfirm.ai/">StellarFirm</a>.
+      </p>
+    </footer>
+  </body>
+</html>
