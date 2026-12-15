@@ -1,0 +1,93 @@
+{
+  "runtime": "v26.9.0",
+  "scope": "Two fictional pages. Query counts only. Card change is a separate control.",
+  "rows": [
+    {
+      "key": "palm",
+      "query": "date gift boxes",
+      "expected": 2,
+      "before": 0,
+      "after": 2,
+      "baselinePass": false,
+      "finalPass": true
+    },
+    {
+      "key": "palm",
+      "query": "Medjool gift box",
+      "expected": "at least 1",
+      "before": 1,
+      "after": 1,
+      "baselinePass": true,
+      "finalPass": true
+    },
+    {
+      "key": "palm",
+      "query": "Khalas gift box",
+      "expected": "at least 1",
+      "before": 1,
+      "after": 1,
+      "baselinePass": true,
+      "finalPass": true
+    },
+    {
+      "key": "palm",
+      "query": "gift boxes",
+      "expected": 2,
+      "before": 0,
+      "after": 2,
+      "baselinePass": false,
+      "finalPass": true
+    },
+    {
+      "key": "palm",
+      "query": "pistachio",
+      "expected": 0,
+      "before": 0,
+      "after": 0,
+      "baselinePass": true,
+      "finalPass": true
+    },
+    {
+      "key": "fix",
+      "query": "wheel repairs",
+      "expected": 1,
+      "before": 0,
+      "after": 1,
+      "baselinePass": false,
+      "finalPass": true
+    },
+    {
+      "key": "fix",
+      "query": "Bike tune-up",
+      "expected": "at least 1",
+      "before": 1,
+      "after": 1,
+      "baselinePass": true,
+      "finalPass": true
+    },
+    {
+      "key": "fix",
+      "query": "Wheel repair",
+      "expected": "at least 1",
+      "before": 1,
+      "after": 1,
+      "baselinePass": true,
+      "finalPass": true
+    },
+    {
+      "key": "fix",
+      "query": "paint",
+      "expected": 0,
+      "before": 0,
+      "after": 0,
+      "baselinePass": true,
+      "finalPass": true
+    }
+  ],
+  "changedCard": "rejected",
+  "timing": {
+    "repetitions": 60,
+    "localMedianMs": 0.98,
+    "localP95Ms": 1.65
+  }
+}

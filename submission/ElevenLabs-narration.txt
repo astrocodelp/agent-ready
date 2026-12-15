@@ -1,0 +1,19 @@
+A Dubai hotel buyer wants date gift boxes. Can an AI assistant find the right prices on a shop’s website?
+
+Let’s try a fictional shop called Palm and Dune. Agent Ready reads a copy of the page, picks a catalog search, and checks that the tool rejects orders.
+
+Here are two options. Twelve Medjool dates cost sixty-five dirhams. Twenty-four Khalas dates cost ninety. Both answers point back to the shop’s page.
+
+Watch what changed. The exact phrase missed both boxes. The agent tried common word forms once. Now both offers appear, and the original product names still work.
+
+What about pistachio? The shop doesn’t list it. The search comes back empty.
+
+Here’s a second check. The owner has a trusted fingerprint for an Agent Card. When I change the card, the link drops out. The catalog still works.
+
+The owner can open the evidence file and trace each answer back to the product that supplied it.
+
+I’ve checked the drafts. I’ll approve this export. If I change the search, I’ll have to review it again.
+
+The download includes the files and a test receipt. A developer can try them on a staging site. The live shop stays untouched.
+
+Start with a free check of one public page. Add a code sample if you like. Use the workshop yourself, or hire an engineer to get the lookup running on your site.
