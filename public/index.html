@@ -25,6 +25,8 @@
           See what assistants and agents can read and do on a site, then get the missing files written
           for you: <code>llms.txt</code>, an A2A Agent Card and WebMCP tools.
         </p>
+        <p><a class="button" href="/workshop/">Try the free offline workshop ↗</a></p>
+        <p class="muted">Build a reviewable website kit locally, without an account or API key. Browser agents can use WebMCP for guidance, or discover our <a href="/.well-known/agent-card.json">free A2A planner</a>. Hosted generation below is separate.</p>
         <form id="scan-form" class="scan" novalidate>
           <label for="url">Website address</label>
           <div class="row">
@@ -65,6 +67,24 @@
         <h2 id="files-title">Your files</h2>
         <p class="muted">Written by Fireworks Nexus. Review each file before you ship it.</p>
         <div id="file-list" class="file-list"></div>
+      </section>
+
+      <section id="engineer-handoff" class="report handoff" hidden aria-labelledby="handoff-title">
+        <h2 id="handoff-title">Send it to your engineer</h2>
+        <p id="handoff-status" class="muted" role="status"></p>
+        <div class="handoff-buttons">
+          <button id="download-kit" type="button" class="primary">Download ZIP ↓</button>
+          <button id="email-engineer" type="button" aria-expanded="false" aria-controls="engineer-email">Email engineer</button>
+        </div>
+        <div id="engineer-email" hidden>
+          <p>Review the draft and bundle before sharing. Add your engineer’s address in your email app.</p>
+          <pre id="engineer-email-preview" tabindex="0" aria-label="Email draft"></pre>
+          <div class="handoff-buttons">
+            <button id="download-email" type="button">Download email with ZIP (.eml)</button>
+            <a id="open-email" class="button" href="mailto:">Open email app</a>
+          </div>
+          <small>Open the .eml to edit or forward it with the ZIP attached. If you use “Open email app,” attach the downloaded ZIP yourself.</small>
+        </div>
       </section>
 
       <section id="next" class="next" hidden aria-labelledby="next-title">

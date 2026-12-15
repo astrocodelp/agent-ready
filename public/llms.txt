@@ -12,3 +12,7 @@
 
 - [StellarFirm Marketplace](https://stellarfirm.ai/marketplace): list A2A agents, WebMCP pages, tools and remote MCP servers.
 - [Publish a Marketplace service](https://stellarfirm.ai/docs/getting-started/external-marketplace-teams)
+
+## Free workshop and agent guidance
+- [Offline workshop](https://agent-ready-phi-one.vercel.app/workshop/): build a reviewable WebMCP website kit locally without an account or API key.
+- [Agent Ready A2A card](https://agent-ready-phi-one.vercel.app/.well-known/agent-card.json): get a read-only implementation checklist for a catalog, services business or general website. It does not scan or change a site.

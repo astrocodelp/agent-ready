@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   createServer,
@@ -6,6 +7,7 @@ import {
 } from "node:http";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { a2aError, planRpc } from "./readiness-agent.js";
 import { type ArtifactId, ARTIFACTS, generateAll, planMarkdown } from "./generate.js";
 import { publicFetch, type Fetcher } from "./fetcher.js";
 import { stellarFirmLinks } from "./listing.js";
@@ -24,9 +26,18 @@ const TYPES: Record<string, string> = {
 const STATIC = new Map([
   ["/", "index.html"],
   ["/app.js", "app.js"],
+  ["/engineer-handoff.js", "engineer-handoff.js"],
   ["/styles.css", "styles.css"],
   ["/llms.txt", "llms.txt"],
   ["/favicon.svg", "favicon.svg"],
+  ["/workshop", "workshop/index.html"],
+  ["/workshop/", "workshop/index.html"],
+  ["/workshop/index.html", "workshop/index.html"],
+  ["/workshop/workshop.js", "workshop/workshop.js"],
+  ["/workshop/workshop.css", "workshop/workshop.css"],
+  ["/workshop/LICENSE.txt", "workshop/LICENSE.txt"],
+  ["/.well-known/agent-card.json", ".well-known/agent-card.json"],
+
 ]);
 
 /** Drop the oldest entries until the map is back at its cap. */
@@ -118,6 +129,7 @@ export function createApp(options: AppOptions = {}) {
   const allow = createLimiter({
     scan: LIMITS.scanPerClient,
     generate: LIMITS.generatePerClient,
+    a2a: LIMITS.scanPerClient,
   });
   const budget = options.budget ?? budgetFromEnv();
   const everyone = createLimiter({
@@ -186,6 +198,30 @@ export function createApp(options: AppOptions = {}) {
           "cache-control": "public, max-age=300",
         });
         response.end(content);
+        return;
+      }
+      if (url.pathname === "/api/a2a") {
+        response.setHeader("cache-control", "no-store");
+        response.setHeader("access-control-allow-origin", "*");
+        if (request.method === "OPTIONS") {
+          response.writeHead(204, {
+            "access-control-allow-methods": "POST, OPTIONS",
+            "access-control-allow-headers": "Content-Type, A2A-Version",
+          });
+          response.end();
+          return;
+        }
+        if (request.method !== "POST") { json(response, 405, { error: "Use POST." }); return; }
+        if (request.headers["content-type"]?.split(";")[0]?.trim() !== "application/json") {
+          json(response, 415, { error: "Use application/json." }); return;
+        }
+        if (!allow("a2a", client(request))) {
+          json(response, 429, { error: "Try again later." }); return;
+        }
+        let input: unknown;
+        try { input = await body(request); }
+        catch { json(response, 400, a2aError(null, -32700, "Invalid or oversized JSON.")); return; }
+        json(response, 200, planRpc(input, request.headers["a2a-version"], randomUUID));
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/status") {

@@ -1,0 +1,24 @@
+{
+  "name": "Agent Ready",
+  "description": "A free, read-only AI-readiness planner for a product catalog, service business, or general website. It gives implementation guidance only; it does not scan URLs or publish changes.",
+  "version": "1.0.0",
+  "supportedInterfaces": [
+    {
+      "url": "https://agent-ready-phi-one.vercel.app/api/a2a",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": { "streaming": false, "pushNotifications": false },
+  "defaultInputModes": ["text/plain"],
+  "defaultOutputModes": ["application/json"],
+  "skills": [
+    {
+      "id": "get_agent_ready_plan",
+      "name": "Get a website AI-readiness plan",
+      "description": "Send one text part: catalog, services, or general. Returns a free implementation checklist and points to the offline workshop.",
+      "tags": ["webmcp", "a2a", "website-readiness"],
+      "examples": ["catalog", "services", "general"]
+    }
+  ]
+}

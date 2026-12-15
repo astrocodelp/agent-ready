@@ -13,6 +13,14 @@ You can then do one of three things: install the files yourself, have StellarFir
 for you, or download a step-by-step plan. When the site passes, one link opens the StellarFirm
 publisher with your domain filled in, so you can list your A2A agent, WebMCP page or tool.
 
+## Free workshop and engineer handoff
+
+The [offline workshop](https://agent-ready-phi-one.vercel.app/workshop/) builds and verifies a local website-kit draft without an account, API key, or hosted model. It uses fictional examples or owner-authorized public HTML snapshots. Browser tools are read-only and nothing publishes changes. The workshop source is under `public/workshop/` with its accompanying MIT terms; the existing site and API remain Apache-2.0.
+
+Download a ZIP with your findings and code, or review an email draft with the ZIP attached. The browser does not send anything. Hosted Nexus generation remains a separate feature.
+
+The hosted free planner is available as `get_agent_ready_plan` through WebMCP and as a separate [A2A Agent Card](https://agent-ready-phi-one.vercel.app/.well-known/agent-card.json). It returns guidance only and does not scan or change a site.
+
 ## Who it is for
 
 Small businesses and SaaS teams who want AI assistants to cite them and agents to use them,

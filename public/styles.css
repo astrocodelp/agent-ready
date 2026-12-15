@@ -418,3 +418,10 @@ button.link:active {
 [tabindex="-1"]:focus {
   outline: none;
 }
+
+
+.handoff { margin-block: 1.5rem; }
+.handoff-buttons { display: flex; flex-wrap: wrap; gap: .6rem; }
+#engineer-email { margin-top: 1rem; }
+#engineer-email-preview { font-family: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+#engineer-email small { display: block; margin-top: .6rem; }

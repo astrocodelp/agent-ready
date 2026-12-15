@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Agent Ready · Website workshop</title>
+<link rel="stylesheet" href="/workshop/workshop.css">
+</head>
+<body>
+<header><div class="top wrap"><button class="brand" id="home"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#17211f"/><path d="M18 8v11L7 26h22l-11-7" fill="none" stroke="#d8fc56" stroke-width="2.4"/><g fill="#d8fc56"><circle cx="7" cy="26" r="3.5"/><circle cx="29" cy="26" r="3.5"/><circle cx="18" cy="19" r="3.5"/><circle cx="18" cy="8" r="3.5"/></g></svg>Agent Ready<span>for OpenStellarFirm</span></button><div class="status"><i class="dot"></i><span id="mode">Local mode</span></div></div></header>
+<main class="wrap" id="main">
+<section id="setup" class="hero">
+<div>
+<div class="eyebrow">Website workshop</div>
+<h1>What should agents find on your site?</h1>
+<p class="lead">Give agents a reliable way to look up your products or services. Review the changes before you export them.</p>
+<label class="field" for="site">Source website</label>
+<select id="site"><option value="palm">Palm &amp; Dune · Dubai · Sample shop</option><option value="fix">Fix Bay · Abu Dhabi · Sample workshop</option><option value="bad">Palm &amp; Dune · Changed card · Safety test</option><option value="own">Paste my own public HTML</option></select>
+<div id="custom" hidden>
+<label class="field" for="origin">Website origin (HTTPS, no path)</label><input id="origin" type="url" placeholder="https://company.example" maxlength="180">
+<label class="field" for="source">Public HTML only · max. 150,000 characters</label><textarea rows="4" id="source" placeholder="An h1 and an article containing h2 and p…" maxlength="150000"></textarea>
+<button id="sample" class="link" data-workshop-style="1">Load editable example</button>
+<details data-workshop-style="2"><summary>Optional Agent-to-Agent evidence</summary>
+<label class="field" for="card">Public /.well-known/agent-card.json</label><textarea id="card" maxlength="20000" rows="3"></textarea>
+<label class="field" for="pin">Independent SHA-256 pin for the exact card text</label><input id="pin" maxlength="64">
+<p class="hint">Only use an independently trusted digest from your site owner. The workshop checks a snapshot, not endpoint availability.</p></details>
+<label class="check"><input type="checkbox" id="right">I have permission to process this material and have removed private information.</label>
+</div>
+<label class="field" for="goal">What should a customer’s agent be able to do?</label>
+<textarea id="goal" rows="2" maxlength="240" spellcheck="false"></textarea>
+<div id="remote" hidden><label class="check"><input type="checkbox" id="nexus">Send this goal and available workflow types to Fireworks Nexus Auto for planning (US, billed). No HTML or Agent Card is sent.</label></div>
+<div class="actions"><button id="run" class="primary">Run agent <b>→</b></button><button id="inspect" class="link">Inspect source</button></div>
+<div role="alert" id="error" class="error" hidden></div>
+<details id="raw" hidden><summary>Input snapshots</summary><pre id="input"></pre></details>
+<p class="hint" id="disclosure">Fictional UAE examples. No account or API key needed.</p>
+</div>
+<div class="preview">
+<div class="row"><small>Source preview</small><small id="sourceTag">Sample 01</small></div>
+<div class="webpage"><div class="address" id="address">palm-dune.example</div><div class="mini" id="mini">
+<h2 id="business"></h2><p id="snippet"></p>
+<svg viewBox="0 0 160 185" aria-hidden="true" id="palm" preserveAspectRatio="xMaxYMid slice"><circle cx="117" cy="74" r="53" fill="#eab670"/><path d="M69 188Q102 124 102 73" fill="none" stroke="#72513d" stroke-width="10"/><g fill="#376149"><path d="M103 74Q83 8 21 38Q60 38 103 74M103 74Q41 38 13 96Q57 69 103 74M103 74Q54 79 60 136Q71 100 103 74M103 74Q84 11 133 1Q113 21 103 74M103 74Q121 11 182 42Q138 40 103 74M103 74Q156 38 171 99Q142 83 103 74M103 74Q161 83 142 144Q133 104 103 74"/></g><path d="M-20 185Q74 142 177 155V190Z" fill="#be763d"/></svg>
+</div></div>
+<svg class="route" viewBox="0 0 400 56" preserveAspectRatio="none" aria-hidden="true"><path d="M200 0V15Q200 27 188 27H110Q96 27 96 40V55M200 15Q200 27 212 27H290Q304 27 304 40V55" fill="none" stroke="#adc892" stroke-width="1.7" stroke-dasharray="4 4"/><circle cx="200" cy="17" r="5" fill="#d8fc56"/></svg>
+<div class="outputs"><div class="out"><strong>WebMCP</strong><p id="webdesc"></p></div><div class="out"><strong>Agent-to-Agent</strong><p id="adesc"></p></div></div>
+<p>The free kit stays on your device. Nothing goes live on your site.</p>
+</div></section>
+<section id="review" hidden>
+<div class="topline"><div class="row"><div class="eyebrow" data-workshop-style="3" id="label">Review</div><button id="back" class="secondary">← Edit inputs</button></div><h1 id="heading" tabindex="-1"></h1><p id="summary"></p></div>
+<div class="grid">
+<div>
+<div class="panel">
+<div class="tabs" role="group" aria-label="Review sections"><button data-tab="fixes" class="active">Priorities</button><button data-tab="facts">Evidence</button><button data-tab="files">Files</button><button data-tab="trace">Run log</button></div>
+<div id="fixes"></div><div id="facts" hidden></div>
+<div id="files" hidden><label for="artifact" class="field">Staged file</label><select id="artifact"></select><pre id="code"></pre></div>
+<div id="trace" hidden></div>
+</div>
+</div>
+<div>
+<div class="panel test"><div class="row"><span class="tag live">Read only</span><small>WebMCP</small></div>
+<h2 data-workshop-style="4" id="toolName"></h2><p id="toolHint"></p>
+<label for="query" class="field">Try a customer search</label><input id="query" maxlength="75" data-workshop-style="5">
+<button class="primary" id="try" data-workshop-style="6">Test lookup <b>→</b></button><pre id="result" role="status" hidden></pre>
+<p class="hint" id="api"></p></div>
+<div class="panel">
+<div class="row"><h2>Owner review</h2><span class="tag warn" id="gate">Pending</span></div>
+<p id="contents" data-workshop-style="7"></p>
+<label class="check"><input type="checkbox" id="approve">I reviewed the extracted facts and tool scope. I approve this local export only.</label>
+<button id="download" class="primary" disabled>Download website kit <b>↓</b></button>
+<button id="email-engineer" class="secondary" type="button" disabled aria-expanded="false" aria-controls="email-panel" data-workshop-style="8">Email engineer</button>
+<div id="email-panel" hidden data-workshop-style="9">
+ <p class="hint">Review this draft and the kit before sharing. Add your engineer’s address in your email app.</p>
+ <pre id="email-preview" tabindex="0" aria-label="Email draft" data-workshop-style="10"></pre>
+ <button id="download-eml" class="secondary" type="button">Download email with ZIP (.eml)</button>
+ <p class="hint"><a id="open-email" href="mailto:">Open email app</a> (attach the downloaded ZIP yourself)</p>
+</div><p class="hint" id="receipt" role="status"></p>
+<button id="discard" class="link" data-workshop-style="11">Discard changes</button>
+</div></div></div></section>
+</main>
+<footer class="wrap"><div class="row"><span>Agent Ready · Free offline workshop · No publishing access</span><details><summary>How decisions work</summary><p>An offline text classifier ranks lookup goals. HTML evidence limits the tools it can offer. A pinned card is a snapshot, not an endorsement. Testing invokes only the local lookup function. The exported assistant is a separate OpenStellarFirm profile, not a connected session.</p></details></div></footer>
+<script src="/workshop/workshop.js" defer></script></body></html>
