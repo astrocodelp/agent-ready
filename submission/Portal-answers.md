@@ -67,22 +67,22 @@ These answers follow the [submission guide](https://create-ai-agents-competition
 
 1. Alternatives include an internal developer, [Ora](https://ora.ai/docs) and an embedded engineering provider such as [UltraDeployment](https://ultradeployment.com/uae).
 2. Internal developers know their booking system. Ora tests live agent journeys. UltraDeployment offers broader AI implementation. We focus on verifying a merchant’s offer and preserving its acceptance tests across releases.
-3. The public check is free. We propose US$29 for a correction draft and one fresh retest of the same URL or AED 12,000 monthly for implementation and repeat testing. Compare total developer time, coverage and cost on identical tasks before claiming savings.
+3. Today the free check covers one page. Our pilot would cover up to 20 public pages free. Compare developer time, coverage and cost on the same merchant sites before claiming savings.
 4. Each reviewed release adds client-specific test cases. The advantage we aim to build is faster diagnosis and fewer recurring errors. We have no exclusive dataset or measured competitive advantage yet.
 
 ### 9. Go-to-market plan
 
-1. Start with one free offer check and a live review of a missed service, stale price or wrong route. Scope a paid implementation only when the buyer confirms the problem.
+1. Show a missed service, stale price or wrong buying link in a free check. In the pilot, prioritize the landing page and product or service pages. For wider coverage, invite the owner to [request a quote](https://agent-ready-phi-one.vercel.app/request/) or hire an engineer to implement changes.
 2. Budget AED 3,000 monthly for outreach and agency introductions. Seek publisher verification for the existing external Agent Ready service on [StellarFirm](https://stellarfirm.ai/marketplace).
 3. From the first paid month, target three clients by month three. Add a second engineer in month six if a fourth client commits and cash allows. Seven wins and one exit give six clients at year end.
-4. Track qualified reviews per free check, paid wins, time to an accepted release, repeat testing and renewals. Track marketplace orders separately after launch.
+4. Track quote requests and paid reviews per 1,000 free searches, time to an accepted release, engineering contracts and renewals. Track marketplace orders separately after launch.
 
 ### 10. Commercial model
 
-1. **Forward Deployed Engineer as a Service** would cost AED 12,000 per client per month for 40 hours. The engineer implements public service offers, integrates the approved route and retests it after changes. A proposed US$29 StellarFirm order covers one correction draft and one fresh same-page retest after the merchant publishes the change.
+1. **Forward Deployed Engineer as a Service** would cost AED 12,000 per month for 40 hours of implementation and testing. A separate one-time US$149 review would cover 21–100 total pages on one domain, up to three recommended fixes and one retest of up to 20 pages within 14 days. Larger reviews require a custom quote. A proposed US$29 StellarFirm order covers one correction draft and a same-page retest.
 2. Assume 20 accepted kits per client-month. One kit covers an offer, its route and evidence for a release. Include failed attempts and retests in the same kit. Direct cost is AED 425 at full utilization and AED 481 in the first-year scenario.
 3. Three clients bring AED 36,000 monthly against AED 25,500 direct costs. Gross margin is 29.2%. After AED 6,000 overhead, AED 4,500 remains. Two clients lose AED 7,000 a month. Year one models AED 600,000 in fees and AED 47,000 operating surplus.
-4. The forecast needs at least AED 25,500 to cover its largest cumulative operating loss before collection delays and launch costs. Secure funding before hiring. Exclude all marketplace income and expenses until the paid service is verified.
+4. The forecast needs at least AED 25,500 to cover its largest cumulative operating loss before collection delays and launch costs. Secure funding before hiring. The forecast excludes sales of catalog reviews and marketplace orders.
 
 ### 11. Operational and agent model
 
@@ -152,6 +152,7 @@ The browser keeps baseline files, sandbox receipts and locally generated markup 
 - The local sandbox uses no paid model or external payment tool. Hosting, engineering time and optional drafting still have costs.
 - The engineering scenario budgets two hours at AED 200 per hour plus AED 20 in hosting and tools and AED 5 for model use and retries per accepted kit.
 - Direct cost is AED 425 per kit at full capacity. Year one averages AED 481 including idle hours, assuming 1,000 accepted kits.
+- The proposed 20-page search has a US$0.20 cost ceiling. At 45 minutes of labor, US$5 in payment and admin costs and US$1.20 for automation, a US$149 catalog review would contribute US$97.80 before acquisition and fixed costs. The pilot must verify these assumptions.
 - A proposed US$29 review would contribute US$16.20 before fixed costs if the seller keeps 80% and spends US$7 on computing and support. Neither assumption is verified.
 
 ### 11. Built and planned
@@ -166,6 +167,7 @@ The browser keeps baseline files, sandbox receipts and locally generated markup 
 
 **Planned**
 
+- One free sample of up to 20 public pages per domain per day. Cache identical requests and test optional Nexus reviewers within the cost ceiling. Offer a one-time engineer review by quote for more than 20 pages.
 - Merchant trials on staging and measured comparisons with manual work.
 - Monthly engineering engagements to integrate and maintain service journeys.
 - One paid same-page correction and retest on StellarFirm. Publisher verification, approval and checkout are pending.

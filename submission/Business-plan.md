@@ -4,7 +4,7 @@
 
 At [Spoke Dubai](https://agent-ready-phi-one.vercel.app/merchant/#tune-up), a fictional bike shop, a tune-up costs AED 180. That covers labour for one bike. The buyer supplies any parts. The agent prepares a booking for review. Human approval creates a local receipt showing **AED 0 charged**. No real appointment or payment occurs.
 
-[Try the free check](https://agent-ready-phi-one.vercel.app/) · [Inspect the assumptions](Financial-model.xlsx) · [Read the evidence](../docs/problem-validation.md)
+[Try the free check](https://agent-ready-phi-one.vercel.app/) · [Request a quote](https://agent-ready-phi-one.vercel.app/request/) · [Service terms](https://agent-ready-phi-one.vercel.app/service-terms/)
 
 Customer validation is pending. The forecasts, prices and pilot targets below are hypotheses. The engineering forecast begins with the first paid client.
 
@@ -20,9 +20,31 @@ A visible price can change while structured data still shows the old amount. A b
 
 | Offer | Deliverable | Commercial status |
 | --- | --- | --- |
-| [Public page check](https://agent-ready-phi-one.vercel.app/) | Compare structured service offers with visible facts and identify missing or conflicting prices, terms links and routes. The owner can save a baseline and repeat the check. | Free |
+| [Free website check](https://agent-ready-phi-one.vercel.app/) | Check the landing page and prioritize product and service pages. Show which offers have missing or conflicting prices, terms or buying links. | **One public page today. Up to 20 public pages free per domain in the proposed pilot.** |
+| [One-time catalog review](https://agent-ready-phi-one.vercel.app/request/) | Review **21–100 total pages** on one domain, including the first 20. Group problems by page template, recommend up to three priority fixes and retest up to 20 selected pages once within 14 days of the report. | Proposed **US$149 once** by written quote. Contact us for 101+ pages. |
+| [Forward Deployed Engineer as a Service](https://agent-ready-phi-one.vercel.app/request/) | An engineer works with the client to implement offers, connect booking, quote or checkout, test on staging and rerun checks after changes. Available at any site size. | Proposed **AED 12,000 per month for 40 hours** |
 | [StellarFirm review](StellarFirm-listing.md) | Draft one correction for a specific gap. After the customer publishes the change, retest the same URL once and return the before-and-after evidence. | Proposed US$29. Paid delivery is unavailable. |
-| Forward Deployed Engineer as a Service | Work alongside the client to implement offers, integrate the booking, quote or checkout path, test on staging and rerun checks after changes. | Proposed AED 12,000 per client per month for 40 hours |
+
+### How the free check leads to paid work
+
+The pilot would give each domain one free sample of up to 20 distinct public pages per 24 hours. If a business submits a product page, that page and the homepage both count. Repeat visits reuse the sample. Owners can still run a fresh single-page check after a fix. Reports show exactly which pages were checked, skipped or left for later. The [scan plan](../docs/site-scan-plan.md) describes selection, caching and spending controls.
+
+For example, a merchant with 67 public pages could review the first 20 for free. To cover all 67, the merchant would [request a quote](https://agent-ready-phi-one.vercel.app/request/), agree on the page list, timing, fee and payment terms, and receive an invoice for US$149. We would confirm any inaccessible pages or substitutions before proceeding. No scan triggers a charge. A team that wants us to make the changes can hire an engineer directly.
+
+The one-time fee buys an engineer’s judgment about which fixes matter most. A broken price template across 40 products may need a single correction. We would show the affected URLs, the source evidence, the recommended change and a way to verify it. The merchant’s team implements the fix unless it separately hires us.
+
+### Can a US$149 review fund the free checks?
+
+| Pilot assumption | Cost per paid review |
+| --- | ---: |
+| Up to five batches of 20 pages plus one focused retest, each capped at US$0.20 | US$1.20 |
+| 45 minutes for customer contact, review, quality checks and retest at US$60/hour | US$45.00 |
+| Payment processing and administration allowance | US$5.00 |
+| **Contribution before fixed costs and acquisition** | **US$97.80 (65.6%)** |
+
+The model budgets a fresh paid review of the entire agreed list even if the free sample ran earlier. At the proposed cost ceiling, one sale covers 489 additional free searches. For 1,000 free searches costing US$200, two sales fall US$4.40 short and three leave US$93.40. If delivery takes 90 minutes, contribution drops to US$52.80 per sale and four sales are needed.
+
+Track paid reviews per 1,000 completed free searches, the share of sites with more than 20 eligible pages, quote acceptance, actual delivery minutes and subsequent engineering contracts. Test the price with real buyers before forecasting sales. The [editable pricing model](Scan-economics.xlsx) is separate from the [engineering forecast](Financial-model.xlsx). The forecast assumes no catalog review revenue. Account for shared staff hours and the existing free-check budget once when combining them.
 
 The local generator produces a visible service card in HTML and matching machine-readable data in JSON-LD. Developers can install the markup and use the command-line tool to compare a fresh scan with the owner’s approved baseline. The check compares the terms link and hashes the wording when the terms appear on the same page. A developer still needs to read the terms, test the destination and verify the outcome on staging.
 
@@ -50,7 +72,7 @@ The last figure is an annualized capacity limit. Count an agency contract and it
 
 ## Validate the service before hiring
 
-1. **Recruit five UAE merchants.** Agree on ten buyer questions per merchant and the expected source, price or quote status, scope and destination. Include an absent service, an insufficient budget and an unsupported action.
+1. **Recruit five UAE merchants.** Use the [customer study](../docs/problem-validation.md) to agree on ten buyer questions per merchant and the expected source, price or quote status, scope and destination. Include an absent service, an insufficient budget and an unsupported action.
 2. **Compare 100 attempts.** Use the same assistant on the ordinary and corrected staging pages. Alternate order and hide the version from the owner scoring results. Count correct offers and routes out of 50 attempts per version. Count correct stops separately. Keep every failure in the denominator.
 3. **Test changes separately.** Alter one price, one terms link and one route per site on staging. Measure how many of the 15 changes trigger a warning and how many unchanged controls raise false alarms. Record manual and assisted review minutes, installation effort and time to an accepted fix.
 4. **Test demand.** Show the results, request a paid commitment at the stated price and record quotes, approvals, payments and renewals separately. Proceed only if correct handoffs improve, no unauthorized action occurs and at least one buyer accepts a paid engagement. Investigate every unsafe outcome first.
