@@ -361,3 +361,8 @@ button.link:active {
     transition: none !important;
   }
 }
+
+/* A heading the page moves focus to (after a scan) is not a control. */
+[tabindex="-1"]:focus {
+  outline: none;
+}
