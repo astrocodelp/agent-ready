@@ -38,6 +38,10 @@ const TYPES: Record<string, string> = {
 const STATIC = new Map([
   ["/", "index.html"],
   ["/app.js", "app.js"],
+  ["/request", "request/index.html"],
+  ["/request/", "request/index.html"],
+  ["/service-terms", "service-terms/index.html"],
+  ["/service-terms/", "service-terms/index.html"],
   ["/buyer.js", "buyer.js"],
   ["/offers.js", "offers.js"],
   ["/merchant", "merchant/index.html"],

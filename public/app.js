@@ -2,6 +2,14 @@ import { mountExample, mountOffers } from "./offers.js";
 import { makeDraftEmail, makeHandoff, usableDraft } from "./engineer-handoff.js";
 import { mountCodeReview } from "./code-review.js";
 
+// Keep existing bookmarks and offer URLs working, including hash-only navigation.
+function routeServiceLink() {
+  if (location.hash === "#request") location.replace("/request/");
+  if (location.hash === "#engagement") location.replace("/service-terms/");
+}
+routeServiceLink();
+document.defaultView?.addEventListener("hashchange", routeServiceLink);
+
 // Agent Ready page script. Site content is untrusted: everything goes in with
 // textContent, never innerHTML.
 
