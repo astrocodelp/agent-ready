@@ -57,8 +57,8 @@ main,
   padding-top: 1.5rem;
 }
 .brand {
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-family: var(--mono);
+  font-weight: 600;
 }
 .by {
   color: var(--ivory-dim);
@@ -159,10 +159,14 @@ button:disabled {
   gap: 1.5rem;
 }
 .score {
-  font-size: 3.5rem;
-  font-weight: 700;
+  font-family: var(--mono);
+  font-size: 4rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
   line-height: 1;
+  /* Room for "100" so the heading beside it never moves. */
+  min-width: 4.5ch;
 }
 .of {
   font-size: 1.25rem;
@@ -189,6 +193,14 @@ h2 {
   font-size: 1rem;
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
+}
+.section-score {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ivory-dim);
+  font-variant-numeric: tabular-nums;
 }
 .section ul {
   list-style: none;
@@ -196,23 +208,30 @@ h2 {
   padding: 0;
 }
 .section li {
-  padding: 0.375rem 0;
+  padding: 0.375rem 0 0.375rem 0.75rem;
   font-size: 0.9375rem;
+  /* The signature: a lime rule marks what needs you, and nothing else. */
+  border-left: 2px solid transparent;
+}
+.section li.is-fix {
+  border-left-color: var(--lime);
+}
+.section li.is-pass {
+  color: var(--ivory-dim);
 }
 .tag {
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.125rem 0.375rem;
-  border-radius: 0.25rem;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   margin-right: 0.5rem;
 }
 .tag.pass {
-  background: var(--lime);
-  color: var(--night);
+  color: var(--ivory-dim);
 }
 .tag.fix {
-  background: var(--fail);
-  color: var(--night);
+  color: var(--lime);
 }
 .detail {
   display: block;
@@ -275,27 +294,53 @@ h2 {
   font-size: 0.875rem;
 }
 
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: var(--space);
-  margin-top: 1rem;
-}
-.card {
-  background: var(--night-2);
-  border-radius: var(--radius);
-  padding: 1.25rem;
+.listing {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  padding: 1.25rem 1.5rem;
+  background: var(--night-2);
+  border-left: 2px solid var(--lime);
+  border-radius: 0 var(--radius) var(--radius) 0;
 }
-.card h3 {
+.listing h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1.125rem;
+}
+.listing p {
   margin: 0;
-}
-.card p {
-  margin: 0 0 0.5rem;
   color: var(--ivory-dim);
-  flex: 1;
+  max-width: 36rem;
+}
+.other-ways {
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  color: var(--ivory-dim);
+}
+button.link {
+  font: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lime);
+  text-decoration: underline;
+  cursor: pointer;
+}
+button.link:active {
+  transform: none;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .foot {

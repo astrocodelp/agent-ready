@@ -38,17 +38,19 @@ function renderReport(result) {
   $("report-url").textContent = `${data.url} · scanned in ${(data.durationMs / 1000).toFixed(1)} s`;
   const sections = $("sections");
   sections.replaceChildren(
-    ...data.sections.map((section) =>
+    // Lowest score first: the gaps lead, what already works follows.
+    ...[...data.sections].sort((a, b) => a.score - b.score).map((section) =>
       el("article", { class: "section" }, [
         el("h3", {}, [
           el("span", { text: section.title }),
-          el("span", { text: `${section.score}/100` }),
+          el("span", { class: "section-score", text: `${section.score}` }),
         ]),
         el(
           "ul",
           {},
-          section.checks.map((check) =>
-            el("li", {}, [
+          // What needs fixing first: the reader came for the gaps.
+          [...section.checks].sort((a, b) => Number(a.pass) - Number(b.pass)).map((check) =>
+            el("li", { class: check.pass ? "is-pass" : "is-fix" }, [
               el("span", { class: `tag ${check.pass ? "pass" : "fix"}`, text: check.pass ? "Pass" : "Fix" }),
               el("span", { text: check.label }),
               el("span", { class: "detail", text: check.detail }),

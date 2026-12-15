@@ -15,16 +15,15 @@
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <header class="top">
-      <span class="brand">Agent Ready</span>
+      <span class="brand">agent-ready</span>
       <a class="by" href="https://stellarfirm.ai/?utm_source=agent-ready&amp;utm_medium=tool&amp;utm_campaign=fireworks-buildathon">by StellarFirm</a>
     </header>
     <main id="main">
       <section class="hero">
-        <h1>Make your website and agents ready for AI</h1>
+        <h1>Can AI agents use your website?</h1>
         <p class="lead">
-          Scan a site, see what AI assistants and agents can and cannot do with it, then generate the
-          fixes in seconds: <code>llms.txt</code>, an A2A Agent Card and WebMCP tools. List the result
-          on the StellarFirm Marketplace.
+          See what assistants and agents can read and do on a site, then get the missing files written
+          for you: <code>llms.txt</code>, an A2A Agent Card and WebMCP tools.
         </p>
         <form id="scan-form" class="scan" novalidate>
           <label for="url">Website address</label>
@@ -51,7 +50,7 @@
             <span id="score-value">0</span><span class="of">/100</span>
           </div>
           <div>
-            <h2 id="report-title" tabindex="-1">AI readiness</h2>
+            <h2 id="report-title" tabindex="-1">What agents see</h2>
             <p id="report-url" class="muted"></p>
           </div>
         </div>
@@ -69,24 +68,24 @@
       </section>
 
       <section id="next" class="next" hidden aria-labelledby="next-title">
-        <h2 id="next-title">What next</h2>
-        <div class="cards">
-          <article class="card">
-            <h3>Get listed</h3>
-            <p>Verify your domain and list your A2A agent, WebMCP page or tool, so agents and buyers find it.</p>
-            <a id="list-link" class="button primary" href="https://stellarfirm.ai/marketplace">List on StellarFirm</a>
-          </article>
-          <article class="card">
-            <h3>Let StellarFirm do it</h3>
-            <p>Give us access to your website or agents and we install the WebMCP tools and publish your Agent Card.</p>
-            <a id="setup-link" class="button" href="https://stellarfirm.ai/book-a-demo">Book a call</a>
-          </article>
-          <article class="card">
-            <h3>Just the plan</h3>
-            <p>Every gap from this scan as a step-by-step Markdown plan for your team.</p>
-            <button id="plan-button" type="button" class="button">Download the plan</button>
-          </article>
+        <h2 id="next-title" class="sr-only">What next</h2>
+        <div class="listing">
+          <div>
+            <h3>Get found by agents</h3>
+            <p>Verify your domain and list your site or A2A agent on the StellarFirm Marketplace.</p>
+          </div>
+          <a id="list-link" class="button primary" href="https://stellarfirm.ai/marketplace">List on StellarFirm</a>
         </div>
+        <ul class="other-ways">
+          <li>
+            Rather not do it yourself? <a id="setup-link" href="https://stellarfirm.ai/book-a-demo">Book a call</a>
+            and StellarFirm installs the tools and publishes your Agent Card.
+          </li>
+          <li>
+            Need it for your team? <button id="plan-button" type="button" class="link">Download the plan</button>
+            with every gap as a step.
+          </li>
+        </ul>
       </section>
     </main>
     <footer class="foot">
