@@ -7,3 +7,6 @@ coverage/
 agent-ready-out/
 booster/
 .vercel/
+.vercel
+.env*
+!.env.example
