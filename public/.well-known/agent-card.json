@@ -1,6 +1,6 @@
 {
   "name": "Agent Ready",
-  "description": "A free, read-only AI-readiness planner for a product catalog, service business, or general website. It gives implementation guidance only; it does not scan URLs or publish changes.",
+  "description": "Get a read-only checklist for a product catalog, service business or general website. This planner returns guidance and a workshop link. It cannot scan a URL or publish changes.",
   "version": "1.0.0",
   "supportedInterfaces": [
     {
@@ -16,7 +16,7 @@
     {
       "id": "get_agent_ready_plan",
       "name": "Get a website AI-readiness plan",
-      "description": "Send one text part: catalog, services, or general. Returns a free implementation checklist and points to the offline workshop.",
+      "description": "Send catalog, services or general as one text part. The JSON reply includes a checklist and a link to the matching workshop example or setup page.",
       "tags": ["webmcp", "a2a", "website-readiness"],
       "examples": ["catalog", "services", "general"]
     }

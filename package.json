@@ -2,7 +2,7 @@
   "name": "agent-ready",
   "version": "0.1.0",
   "private": true,
-  "description": "AI readiness for your website and A2A agents: scan, score and generate llms.txt, an A2A Agent Card and WebMCP tools with Fireworks Nexus, then list on the StellarFirm Marketplace.",
+  "description": "Test a customer search against a public page, check the source and export a read-only lookup for AI agents.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@types/node": "22.20.4",
+    "jsdom": "^29.1.1",
     "typescript": "7.0.2",
     "vitest": "5.0.3"
   }

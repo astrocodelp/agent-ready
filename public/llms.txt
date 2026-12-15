@@ -1,18 +1,21 @@
 # Agent Ready
 
-> Agent Ready scans a public website for AI readiness and generates the fixes with Fireworks Nexus: llms.txt, an A2A Agent Card and WebMCP tools. Results link to the StellarFirm Marketplace for listing.
+> Test whether an AI assistant can find a listed product, service or price. Check each answer against the source before sharing a read-only lookup with a developer.
 
-## Use it
+## Website workshop
 
-- [Scan a site](/?url=https://example.com): add `?url=` with a public HTTPS address.
-- [Scan API](/api/scan?url=https://example.com): GET, returns JSON with the score, checks, a Markdown plan and StellarFirm links.
-- WebMCP: the home page registers `check_ai_readiness` where the browser offers `document.modelContext`.
+- [Set up a lookup](/workshop/) with an example or an authorized public HTML snapshot. The browser builds and tests the lookup locally.
+- [Compare gift box prices](/workshop/?topic=catalog) in a fictional Dubai catalog.
+- [Find a repair service](/workshop/?topic=services) in a fictional Abu Dhabi workshop.
+- The owner reviews the source and approves each export. A ZIP or email draft stays local until the owner shares it. The workshop cannot place orders, book appointments or publish changes.
 
-## Related
+## Public website scan
 
-- [StellarFirm Marketplace](https://stellarfirm.ai/marketplace): list A2A agents, WebMCP pages, tools and remote MCP servers.
-- [Publish a Marketplace service](https://stellarfirm.ai/docs/getting-started/external-marketplace-teams)
+- [Check a page](/#scanner) with a public HTTPS address.
+- [Scan API](/api/scan?url=https://example.com) returns a JSON report and implementation plan. The scanner reads public source files. It does not execute tools or verify live Agent Card endpoints.
+- The home page offers check_ai_readiness to compatible WebMCP clients.
 
-## Free workshop and agent guidance
-- [Offline workshop](https://agent-ready-phi-one.vercel.app/workshop/): build a reviewable WebMCP website kit locally without an account or API key.
-- [Agent Ready A2A card](https://agent-ready-phi-one.vercel.app/.well-known/agent-card.json): get a read-only implementation checklist for a catalog, services business or general website. It does not scan or change a site.
+## Agent guidance
+
+- [Agent Card](/.well-known/agent-card.json) describes the read-only planner. Send catalog, services or general for a checklist and matching workshop link.
+- The home page offers get_agent_ready_plan through WebMCP. The planner provides guidance only.

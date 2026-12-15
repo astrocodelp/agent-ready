@@ -9,7 +9,6 @@ export const STELLARFIRM_URL = "https://stellarfirm.ai";
 const CAMPAIGN = {
   utm_source: "agent-ready",
   utm_medium: "tool",
-  utm_campaign: "fireworks-buildathon",
 };
 
 function base(env: NodeJS.ProcessEnv = process.env): string {

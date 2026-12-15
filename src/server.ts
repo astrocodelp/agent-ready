@@ -7,8 +7,17 @@ import {
 } from "node:http";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { digest } from "./core/card.js";
+import { websiteUrl } from "./core/website.js";
 import { a2aError, planRpc } from "./readiness-agent.js";
-import { type ArtifactId, ARTIFACTS, generateAll, planMarkdown } from "./generate.js";
+import {
+  ARTIFACTS,
+  type GenerateEvent,
+  generateAll,
+  parseSelection,
+  planMarkdown,
+  suggestedArtifacts,
+} from "./generate.js";
 import { publicFetch, type Fetcher } from "./fetcher.js";
 import { stellarFirmLinks } from "./listing.js";
 import { type NexusConfig, nexusFromEnv, streamChat } from "./nexus.js";
@@ -33,11 +42,11 @@ const STATIC = new Map([
   ["/workshop", "workshop/index.html"],
   ["/workshop/", "workshop/index.html"],
   ["/workshop/index.html", "workshop/index.html"],
+  ["/workshop/core.js", "workshop/core.js"],
   ["/workshop/workshop.js", "workshop/workshop.js"],
   ["/workshop/workshop.css", "workshop/workshop.css"],
   ["/workshop/LICENSE.txt", "workshop/LICENSE.txt"],
   ["/.well-known/agent-card.json", ".well-known/agent-card.json"],
-
 ]);
 
 /** Drop the oldest entries until the map is back at its cap. */
@@ -54,6 +63,7 @@ export function createLimiter(rules: Record<string, { limit: number; windowMs: n
   return (bucket: string, client: string, now = Date.now()): boolean => {
     const rule = rules[bucket];
     if (!rule) return true;
+    if (rule.limit <= 0) return false;
     const key = `${bucket}:${client}`;
     const entry = hits.get(key);
     if (!entry || entry.reset <= now) {
@@ -100,8 +110,8 @@ export interface AppOptions {
 /**
  * The spend guard. Every paid Nexus call comes from a generation, so the caps
  * are on generations: a few per visitor, a ceiling for everyone together, a
- * cap on how many run at once, and a six-hour cache so a site generated once
- * is replayed for free. The counts live in memory, so each running instance
+ * cap on how many run at once, and a six-hour cache for checked drafts from
+ * identical public evidence. The counts live in memory, so each running instance
  * keeps its own; the hard stop is the spending limit on the Nexus account.
  */
 export const LIMITS = {
@@ -140,13 +150,19 @@ export function createApp(options: AppOptions = {}) {
   const generated = new Map<string, { at: number; events: unknown[] }>();
   const cache = new Map<string, { at: number; scan: ScanResult }>();
 
-  async function scanCached(url: string) {
-    const hit = cache.get(url);
-    if (hit && Date.now() - hit.at < 10 * 60_000) return hit.scan;
-    const result = await scanWebsite(url, fetcher);
-    if ("error" in result) return result;
-    cache.delete(url);
-    cache.set(url, { at: Date.now(), scan: result });
+  async function scanCached(url: string, refresh = false) {
+    let key: string;
+    try {
+      key = websiteUrl(url).href;
+    } catch {
+      return { error: "Enter a public HTTPS page without credentials, a query or a fragment." };
+    }
+    const hit = cache.get(key);
+    if (!refresh && hit && Date.now() - hit.at < 10 * 60_000) return hit.scan;
+    const result = await scanWebsite(key, fetcher);
+    cache.delete(key);
+    if ("error" in result || !result.cacheable) return result;
+    cache.set(key, { at: Date.now(), scan: result });
     trim(cache, 500);
     return result;
   }
@@ -195,7 +211,8 @@ export function createApp(options: AppOptions = {}) {
         const content = await readFile(join(PUBLIC, file));
         response.writeHead(200, {
           "content-type": TYPES[extname(file)] ?? "application/octet-stream",
-          "cache-control": "public, max-age=300",
+          // HTML and browser modules have stable names. Revalidate them together.
+          "cache-control": "no-cache",
         });
         response.end(content);
         return;
@@ -233,12 +250,13 @@ export function createApp(options: AppOptions = {}) {
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/scan") {
+        response.setHeader("cache-control", "no-store");
         if (!allow("scan", client(request))) {
           json(response, 429, { error: "Too many scans. Try again in a few minutes." });
           return;
         }
         const target = url.searchParams.get("url") ?? "";
-        const result = await scanCached(target);
+        const result = await scanCached(target, url.searchParams.get("refresh") === "1");
         if ("error" in result) {
           json(response, 422, result);
           return;
@@ -258,30 +276,61 @@ export function createApp(options: AppOptions = {}) {
           json(response, 503, { error: "Set NEXUS_API_KEY to generate files." });
           return;
         }
-        const input = (await body(request)) as { url?: unknown; only?: unknown };
-        const scan = await scanCached(typeof input.url === "string" ? input.url : "");
+        const input = (await body(request)) as {
+          url?: unknown;
+          only?: unknown;
+          evidenceHash?: unknown;
+        } | null;
+        const requested = input?.only === undefined ? undefined : parseSelection(input.only);
+        if (requested === null) {
+          json(response, 400, { error: "Choose at least one supported draft." });
+          return;
+        }
+        if (!allow("scan", client(request))) {
+          json(response, 429, { error: "Too many scans. Try again in a few minutes." });
+          return;
+        }
+        // For a reviewed scan, check for changes before sending page text to the model.
+        const scan = await scanCached(
+          typeof input?.url === "string" ? input.url : "",
+          input?.evidenceHash !== undefined,
+        );
         if ("error" in scan) {
           json(response, 422, scan);
           return;
         }
-        const ids = ARTIFACTS.map((item) => item.id);
-        const picked = Array.isArray(input.only)
-          ? [
-              ...new Set(
-                input.only.filter((id): id is ArtifactId => ids.includes(id as ArtifactId)),
-              ),
-            ]
-          : ids;
-        const only = picked.length ? picked : ids;
-        const cacheKey = `${scan.origin} ${[...only].sort().join(",")}`;
-        const cached = generated.get(cacheKey);
+        if (input?.evidenceHash !== undefined && input.evidenceHash !== scan.evidenceHash) {
+          json(response, 409, { error: "The page changed after your scan. Scan it again to review the latest evidence." });
+          return;
+        }
+        if (scan.generationBlocked) {
+          json(response, 422, { error: scan.generationBlocked });
+          return;
+        }
+        const only = requested ?? suggestedArtifacts(scan);
+        if (!only.length) {
+          json(response, 400, { error: "No missing drafts. Choose a specific file to review." });
+          return;
+        }
+        if (only.includes("agent-card") && scan.site.agentCardValid) {
+          json(response, 409, { error: "The site already has a valid card. Keep its declared interfaces and access controls." });
+          return;
+        }
+        // Process-local cache. Each deployment starts fresh when prompts change.
+        const cacheKey = digest({
+          page: scan.url,
+          evidence: scan.evidenceHash,
+          only: [...only].sort(),
+          model: nexus.model ?? "auto",
+        });
+        const cached = scan.cacheable ? generated.get(cacheKey) : undefined;
         const sse = () =>
           response.writeHead(200, {
             "content-type": "text/event-stream",
             "cache-control": "no-store",
             connection: "keep-alive",
           });
-        // Generated in the last six hours: replay it, no Nexus call, no quota used.
+        // Replay matching drafts without using generation quota.
         if (cached && Date.now() - cached.at < LIMITS.resultCacheMs) {
           sse();
           for (const event of cached.events) response.write(`data: ${JSON.stringify(event)}\n\n`);
@@ -304,18 +353,14 @@ export function createApp(options: AppOptions = {}) {
         response.on("close", () => {
           running = Math.max(0, running - 1);
         });
-        response.writeHead(200, {
-          "content-type": "text/event-stream",
-          "cache-control": "no-store",
-          connection: "keep-alive",
-        });
+        sse();
         const abort = new AbortController();
         response.on("close", () => abort.abort());
         const events: unknown[] = [];
         let failed = false;
-        const send = (event: unknown) => {
+        const send = (event: GenerateEvent | { type: "end"; totalMs: number }) => {
           events.push(event);
-          if ((event as { type?: string }).type === "error") failed = true;
+          if (event.type === "error" || (event.type === "file" && !event.ok)) failed = true;
           if (!response.writableEnded) response.write(`data: ${JSON.stringify(event)}\n\n`);
         };
         const started = Date.now();
@@ -327,7 +372,7 @@ export function createApp(options: AppOptions = {}) {
           only,
         );
         send({ type: "end", totalMs: Date.now() - started });
-        if (!failed && !abort.signal.aborted) {
+        if (scan.cacheable && !failed && !abort.signal.aborted) {
           generated.delete(cacheKey);
           generated.set(cacheKey, { at: Date.now(), events: compact(events) });
           trim(generated, 200);

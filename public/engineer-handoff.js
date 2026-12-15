@@ -1,5 +1,9 @@
 const encoder = new TextEncoder();
-const paths = new Set(["llms.txt", ".well-known/agent-card.json", "webmcp-tools.js", "listing.md"]);
+const paths = new Set(["llms.txt", "agent-card.template.json", "webmcp-tools.js", "listing.md"]);
+
+export function usableDraft({ path, content, ok }) {
+  return paths.has(path) && ok === true && typeof content === "string" && content.trim().length > 0;
+}
 
 export function makeHandoff(result, files = []) {
   const host = new URL(result.scan.url).hostname.toLowerCase();
@@ -7,12 +11,12 @@ export function makeHandoff(result, files = []) {
   const name = `agent-ready-${slug}.zip`;
   const score = Math.max(0, Math.min(100, Number(result.scan.score) || 0));
   const usable = new Map(
-    files.filter(({ path, content, ok }) => paths.has(path) && ok === true && typeof content === "string" && content.trim())
+    files.filter(usableDraft)
       .map(({ path, content }) => [path, content]),
   );
   const summary = usable.size
-    ? `Included draft files: ${[...usable.keys()].join(", ")}.`
-    : "This bundle contains the scan output and plan only. No generated code is included yet.";
+    ? `The ZIP includes ${[...usable.keys()].join(", ")} for review.`
+    : "The ZIP contains the page report and implementation plan only.";
   const subject = `Agent Ready handoff: ${host}`;
   const body = [
     "Hi,",
@@ -20,15 +24,15 @@ export function makeHandoff(result, files = []) {
     `Could you review the attached Agent Ready findings for ${host} (${score}/100) and suggest the first fix to implement?`,
     "",
     summary,
-    "Start with README.md and ai-readiness-plan.md. Review the drafts on staging before publishing anything. An A2A Agent Card is only a draft until the declared endpoint is independently verified.",
+    "Start with README.md and ai-readiness-plan.md. Review the drafts on staging before publishing anything. A card template needs a verified endpoint before publication.",
     "",
     "Thanks!",
   ].join("\r\n");
   const readme = [
     "# Agent Ready engineer handoff",
     "",
-    `Site: ${host}`,
-    `Readiness score: ${score}/100 (one scan, not a certification).`,
+    `Page: ${result.scan.url}`,
+    `Page scan score: ${score}/100. Live endpoints and tools remain untested.`,
     "",
     summary,
     "",
@@ -41,9 +45,10 @@ export function makeHandoff(result, files = []) {
   ].join("\n");
   const report = {
     host,
+    url: result.scan.url,
     score,
     sections: (result.scan.sections ?? []).map(({ title, score, checks }) => ({
-      title, score, checks: (checks ?? []).map(({ label, detail, pass }) => ({ label, detail, pass })),
+      title, score, checks: (checks ?? []).map(({ label, detail, pass, status }) => ({ label, detail, pass, status })),
     })),
   };
   return {
@@ -80,7 +85,7 @@ function littleEndian(...fields) {
 }
 
 // ZIP "store" method; only fixed allow-listed paths, no dependency or upload.
-function makeZip(entries) {
+export function makeZip(entries) {
   const local = [];
   const central = [];
   let offset = 0;

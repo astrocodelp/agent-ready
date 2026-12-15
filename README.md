@@ -1,129 +1,96 @@
 # Agent Ready
 
-**AI readiness for your website and A2A agents.** Paste a website address and
-Agent Ready tells you what AI assistants and agents can and cannot do with it.
-It then writes the fixes in seconds with [Fireworks Nexus](https://fireworks.ai/):
+Can a customer's AI assistant find your prices? Agent Ready turns a public catalog or service page into a read-only lookup. You can try the words a customer would use, check each result against the page and send the reviewed files to your developer.
 
-- `llms.txt`: a Markdown map of the site for AI assistants
-- `.well-known/agent-card.json`: an A2A 1.0 Agent Card, checked by an A2A validator and repaired once if it fails
-- `webmcp-tools.js`: read-only [WebMCP](https://github.com/webmachinelearning/webmcp) tools that browser agents can call through your page
-- `listing.md`: a draft listing for the [StellarFirm Marketplace](https://stellarfirm.ai/marketplace)
+[Open the workshop](https://agent-ready-phi-one.vercel.app/workshop/) · [Check a public page](https://agent-ready-phi-one.vercel.app/#scanner)
 
-You can then do one of three things: install the files yourself, have StellarFirm install them
-for you, or download a step-by-step plan. When the site passes, one link opens the StellarFirm
-publisher with your domain filled in, so you can list your A2A agent, WebMCP page or tool.
+## Try a customer search
 
-## Free workshop and engineer handoff
+In the [Dubai gift shop example](https://agent-ready-phi-one.vercel.app/workshop/?topic=catalog), a hotel buyer searches for **date gift boxes**. The page lists a Medjool gift box at AED 65 and a Khalas gift box at AED 90. Neither description contains the exact phrase.
 
-The [offline workshop](https://agent-ready-phi-one.vercel.app/workshop/) builds and verifies a local website-kit draft without an account, API key, or hosted model. It uses fictional examples or owner-authorized public HTML snapshots. Browser tools are read-only and nothing publishes changes. The workshop source is under `public/workshop/` with its accompanying MIT terms; the existing site and API remain Apache-2.0.
+1. Run the lookup. When a literal search misses the phrase, the workshop tries common word forms and checks that every word belongs to the same offer. Both boxes appear.
+2. Try **pistachio**. The shop lists no such product, so the lookup returns no matches.
+3. Open **Search results and evidence**. Compare the test results with the titles and descriptions in the HTML.
+4. Review the files. Approving an export unlocks the ZIP or an unsent email draft with the ZIP attached. Changing a search clears approval.
 
-Download a ZIP with your findings and code, or review an email draft with the ZIP attached. The browser does not send anything. Hosted Nexus generation remains a separate feature.
+The [bike shop example](https://agent-ready-phi-one.vercel.app/workshop/?topic=services) keeps "Price on request" for a wheel repair. Both businesses are fictional. The tests run against local HTML and a local function.
 
-The hosted free planner is available as `get_agent_ready_plan` through WebMCP and as a separate [A2A Agent Card](https://agent-ready-phi-one.vercel.app/.well-known/agent-card.json). It returns guidance only and does not scan or change a site.
+## Why check the source?
 
-## Who it is for
+In [Ora's research](https://ora.ai/blog/ax-is-the-new-aeo), pricing answers based solely on a business's own pages scored **60.4%** for factual accuracy. Other answers scored **36.9%**. The comparison measures how much of the requested information the answers got right. [Table 5](https://arxiv.org/pdf/2609.34951#page=11) gives the figures and [the research notes](docs/problem-validation.md) explain what to test with merchants.
 
-Small businesses and SaaS teams who want AI assistants to cite them and agents to use them,
-and agent builders who want their A2A agent to be discoverable and listed.
+## Use your own page
 
-## What it checks
+Choose **Use my public HTML**. Enter the HTTPS origin, paste a public snapshot you have permission to use and describe one product or service lookup. Try a customer search or leave it blank to start with a listed name. Under **Specify the expected results**, you can enter exact offer titles or require zero matches. The workshop stops if the lookup returns a different set.
 
-| Section | Checks |
-| --- | --- |
-| Readable page | title, meta description, one H1, readable text before scripts, links, canonical URL |
-| Discovery | robots.txt rules for 11 AI crawlers and assistants, `llms.txt`, sitemap, JSON-LD, Markdown for `Accept: text/markdown` |
-| A2A agent | Agent Card at `/.well-known/agent-card.json`, valid A2A 0.3 or 1.0, anonymous text tasks over JSON-RPC |
-| WebMCP and MCP | tools registered with `document.modelContext` or declarative `toolname` forms, MCP discovery |
+```html
+<h1>Example shop</h1>
+<article data-kind="product">
+  <h2>Medjool gift box</h2>
+  <p>12 dates in a reusable tin. AED 65 per box.</p>
+</article>
+```
 
-The scan only fetches public HTTPS addresses. Every connection checks DNS at connect time and
-refuses private, loopback and reserved addresses. Redirects must stay on the same site, and every
-response has size and time limits.
+The parser accepts a single business heading and up to 30 articles within 150,000 characters. Each offer needs one `h2`, one `p` and either a `data-kind` of `product` or `service`, or a corresponding Schema.org `itemtype`. The review flags incomplete and duplicate entries. The workshop uses local rules to choose one lookup and checks every included title, a missing item and a request with an extra action field. Pasted HTML stays in the browser.
 
-## How it uses Nexus
+The ZIP includes a preview, WebMCP script, JSON-LD and `llms.txt`. Review notes, a separate reviewer profile, source fields and a receipt with SHA-256 file hashes help your developer check the work. Keep those review files private. Test the script on an authorized HTTPS staging page with a WebMCP-capable client before deployment. Repeat the checks when the page changes.
 
-All file generation goes through Fireworks Nexus at its OpenAI-compatible endpoint
-(`https://api.fireworks.ai/inference/v1`). By default the model is `auto`: Nexus Auto picks a
-model for each request. The four files are generated at the same time, and the page streams each
-one live, showing which model Nexus picked, tokens per second and total time. In a test run on
-stellarfirm.ai, Nexus Auto sent the long `llms.txt` to DeepSeek V4.1 Flash and the short listing to
-GLM 5.3 Flash. All four files were done in about 11 seconds on standard endpoints.
+An optional Agent Card must match a separately trusted fingerprint, the origin and the selected skill. A match adds a private reference only. The workshop never contacts the endpoint, changes a live site, books a service or places an order.
 
-A Nexus key only accepts the Nexus router (`auto`, `nexus` or `firerouter`) and Claude and GPT
-models. Pinned open-weight IDs, Ultra-fast ones included, are refused. Ultra-fast comes through
-`auto`: once Fireworks enables it on the Nexus account, the same calls run on the Ultra-fast
-open-weight endpoints with no code change. With a Fireworks platform key instead, `NEXUS_MODEL`
-can pin an Ultra-fast router such as
-`accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast`.
+## Check a public URL
 
-Agent Card generation is a small agent loop. The draft goes through the A2A validator in
-`src/core/card.ts`. If the validator rejects it, its error goes back to Nexus for one repair.
+The hosted scanner reads a public HTTPS page, discovery files, an A2A Agent Card and the first 12 same-site scripts. It reports page structure, crawler access and named WebMCP tools. A declared tool or interface still needs a live test. The scanner never executes page scripts or calls an advertised agent.
 
-## Run it
+The scan and workshop work without a model key. Optional hosted generation sends selected public site information to Fireworks Nexus and can incur charges. By default it suggests missing `llms.txt` and WebMCP drafts. Agent Card templates and marketplace descriptions require an explicit choice. Review each draft before using it. Failed drafts stay out of downloads.
+
+## Run locally
 
 Use Node.js 22.22 or later.
 
 ```sh
-npm install
-npm run build
+npm ci
 npm test
-cp .env.example .env   # add your Nexus key
-npm start              # http://localhost:8787
+npm run typecheck
+npm run dev
 ```
 
-The command line:
+Open [the home page](http://localhost:8787/) or [the workshop](http://localhost:8787/workshop/). The server also serves the browser modules, so use HTTP on localhost or HTTPS on a deployed site.
+
+### Command line
 
 ```sh
-node dist/cli.js scan https://your-site.com          # JSON report, no model call
-node dist/cli.js fix https://your-site.com --out out # writes the files and PLAN.md
+npm run build
+node dist/cli.js scan https://example.com
+node dist/cli.js fix https://example.com --only llms,webmcp --out out
 ```
 
-API: `GET /api/scan?url=` returns the report, a Markdown plan and the StellarFirm links.
-`POST /api/generate` with `{"url": "..."}` streams generation events as server-sent events.
-The home page also registers a WebMCP tool, `check_ai_readiness`, so browser agents can run the scan.
+`scan` prints a JSON report. `fix` writes `PLAN.md` and uses the configured model for drafts. It skips failed files and exits with a nonzero status on failure. Set the key in the shell or run Node with `--env-file=.env` before the script path.
 
-## Configuration
+### Interfaces
 
-| Variable | Meaning |
+| Interface | Behavior |
 | --- | --- |
-| `NEXUS_API_KEY` | Your Fireworks Nexus key (`fw_...`). Without it, scans work and generation is off. |
-| `NEXUS_MODEL` | `auto` by default (Nexus Auto). A Nexus key accepts only the router; a Fireworks platform key accepts any model or router id. |
-| `STELLARFIRM_URL` | `https://stellarfirm.ai` by default. Points the listing links elsewhere, for example staging. |
-| `PORT`, `TRUST_PROXY` | Server port, and whether to trust `X-Forwarded-For` for rate limits. |
-| `GENERATE_HOURLY_LIMIT`, `GENERATE_DAILY_LIMIT` | Generations for everyone together, per running instance: 30 an hour and 150 a day by default. |
+| `GET /api/scan?url=…` | Returns the report, evidence hash, Markdown plan and links. Add `&refresh=1` for a fresh scan. |
+| `POST /api/generate` | Streams server-sent events. Supply `url`, the reviewed `evidenceHash` and an optional nonempty `only` array drawn from `llms`, `webmcp`, `agent-card` and `listing`. A changed hash requires another review. |
+| `GET /api/status` | Lists available draft types and model availability. |
+| `POST /api/a2a` | The [Agent Card](public/.well-known/agent-card.json) describes a JSON-RPC planner. Use `SendMessage`, the `A2A-Version: 1.0` header and one text part containing `catalog`, `services` or `general`. It returns a checklist and a workshop link. |
+| WebMCP | Compatible browsers can use `get_agent_ready_plan` for guidance or `check_ai_readiness` for a public scan on the home page. |
 
-## Spend guard
+### Configuration
 
-Scans cost nothing but bandwidth. Every paid Nexus call comes from a generation, so the limits sit there:
+Copy [.env.example](.env.example) to `.env` to change server settings. Keep keys on the server.
 
-- A visitor gets 3 generations an hour and 20 scans every 10 minutes.
-- Everyone together gets `GENERATE_HOURLY_LIMIT` and `GENERATE_DAILY_LIMIT` generations, and at most 4 run at once.
-- A site generated in the last 6 hours is replayed from memory with no Nexus call and no quota used.
-- Each file is capped at 3,000 output tokens, so one generation is at most 5 calls.
+| Variable | Default or purpose |
+| --- | --- |
+| `NEXUS_API_KEY`, `NEXUS_MODEL` | Optional generation key and model. The model defaults to `auto`. |
+| `PORT`, `TRUST_PROXY` | Port 8787. Only enable proxy headers behind a trusted proxy. |
+| `STELLARFIRM_URL` | Base for optional listing and installation links. |
+| `GENERATE_HOURLY_LIMIT`, `GENERATE_DAILY_LIMIT` | 30 and 150 generation requests per server instance. |
 
-The counts live in memory, so each running instance keeps its own. The hard stop is a spending limit on your Nexus account.
+Each instance limits a visitor to 20 scans per 10 minutes and three generations per hour. It allows up to four concurrent generations. Eligible scan results stay in memory for up to 10 minutes. Successful draft batches can be reused for six hours when the page, evidence, selection and model match. The server skips external generation for private or noindex pages. Configure a provider spending limit across instances.
 
-## Deploy on Vercel
-
-`vercel.json` serves `public/` as static files and runs `/api/*` through `api/index.js`, the same handler as the local server. Set `NEXUS_API_KEY` as a Vercel environment variable, then run `vercel deploy --prod`.
-
-## Limits
-
-- The WebMCP check reads the page and its first 12 same-site scripts. Tools registered by code loaded later are missed.
-- A generated Agent Card describes the agent a site could offer. Its `/a2a` endpoint must exist before anyone can hire it. Host the agent yourself, or let StellarFirm run it and serve the card.
-- Generated files are drafts. Review them before you publish them.
-- Listing on StellarFirm needs a StellarFirm account and domain verification. A person reviews every listing.
-
-## Buildathon notes
-
-Built for the Fireworks Ultra-fast Buildathon, December 14 to 20, 2026, Startup track.
-
-- **Prior work.** `src/core/` (the page checker and the A2A Agent Card validator) comes unchanged
-  from StellarFirm's Apache-2.0 tools; see [NOTICE](NOTICE). Everything else was written during
-  the buildathon: the safe fetcher, the four-part scan, the Nexus client, the generators and card
-  repair loop, WebMCP rendering, the plan, the StellarFirm links, the web app and the CLI.
-- **AI assistance.** Written with an AI coding agent (Claude Code), with later work run through
-  Fireworks Nexus (`nexus claude`). We can explain every part of the implementation.
+On Vercel, [vercel.json](vercel.json) serves `public/` and routes API calls to [api/index.js](api/index.js). Set any optional generation credentials in the deployment environment.
 
 ## License
 
-[Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
+[Apache License 2.0](LICENSE) · [Notices](NOTICE) · [Workshop MIT license](public/workshop/LICENSE.txt)
