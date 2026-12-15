@@ -1,6 +1,6 @@
 # Try Agent Ready
 
-[Website](https://agent-ready-phi-one.vercel.app/) · [90-second walkthrough](Agent-Ready-Demo.mp4) · [Test evidence](Commerce-results.json)
+[Website](https://agent-ready-phi-one.vercel.app/) · [90-second walkthrough](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view) · [Test evidence](Commerce-results.json)
 
 Agent Ready checks whether a buyer’s agent can find the right service and reach the correct next step. Spoke Dubai is a fictional repair shop. No customer data, card, sign-in or model key is needed for the sandbox.
 
@@ -22,7 +22,7 @@ Enter a permitted public HTTPS service page. Inspect the seller, visible service
 
 ## Reproduce the results
 
-Use the [repository instructions](../README.md) to start the build locally. Open the [buyer](http://localhost:8787/) and [seller](http://localhost:8787/merchant/check.html) views if the public release is unavailable. The walkthrough is embedded on the slide labelled 04.
+Use the [repository instructions](../README.md) to start the build locally. Open the [buyer](http://localhost:8787/) and [seller](http://localhost:8787/merchant/check.html) views if the public release is unavailable. On the slide labelled 04, select the image to watch the walkthrough on Google Drive.
 
 ```sh
 npm ci

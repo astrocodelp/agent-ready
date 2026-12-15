@@ -2,7 +2,7 @@
 
 Make your company easy for AI agents to find and your services easy to buy. Agent Ready compares the offer a customer sees with the one a buyer’s agent reads. It checks the seller, scope, price, currency, terms and next step. A business can fix the page and replay the same buyer requests before each release.
 
-[Check a public page](https://agent-ready-phi-one.vercel.app/#scanner) · [Review code locally](https://agent-ready-phi-one.vercel.app/#code-review) · [Watch the buyer and seller walkthrough](submission/Agent-Ready-Demo.mp4)
+[Check a public page](https://agent-ready-phi-one.vercel.app/#scanner) · [Review code locally](https://agent-ready-phi-one.vercel.app/#code-review) · [Watch the buyer and seller walkthrough](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view)
 
 ## Check a service
 

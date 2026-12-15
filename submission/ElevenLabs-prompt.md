@@ -4,7 +4,7 @@
 
 > Create a 1 minute 57 second English product walkthrough using my authorized Vasilis headshot avatar and custom voice. Read the supplied narration in a natural founder’s voice. Show the real screen recording in order for the first 90 seconds. Keep the buyer’s budget, booking details, receipt and change warning legible. Place my avatar beside the recording or in unused space. Keep the original screen proportions. During the final 27 seconds, show the founder beside the Agent Ready website, with the public service field empty. End with “Check your service page for free”. Use no background music, customer names, invented reviews, simulated revenue or promises about real transactions.
 
-Use [the 90-second walkthrough](Agent-Ready-Demo.mp4) for screen footage and [the narration](ElevenLabs-narration.txt) for voice. Use the same [home page](https://agent-ready-phi-one.vercel.app/) as the demo after release. Review the render before sharing. Only the narration belongs in the voice field.
+Use [the 90-second walkthrough](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view) for screen footage and [the narration](ElevenLabs-narration.txt) for voice. Use the [public home page](https://agent-ready-phi-one.vercel.app/) for the closing shot. Review the render before sharing. Only the narration belongs in the voice field.
 
 | Seconds | Voice cue | Screen |
 | --- | --- | --- |

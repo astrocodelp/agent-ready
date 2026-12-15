@@ -329,7 +329,7 @@ function linksBlock(scan: ScanResult, kind: string): string {
     "## Before publishing",
     "",
     `1. Check the listing details with the owner of ${scan.origin}. Test the proposed service on staging.`,
-    `2. After approval, [verify the site on StellarFirm](${links.list}) to request a **${kind}** listing.`,
+    `2. Browse the [StellarFirm Marketplace](${links.list}) for examples before publishing your **${kind}** listing. Publishing may require sign-in and review.`,
   ].join("\n");
 }
 
@@ -574,7 +574,7 @@ export function planMarkdown(scan: ScanResult): string {
     "Choose a relevant gap. Check each draft against the public page and test a customer task before publishing.",
     "Use an A2A card only for an agent you operate. Verify its endpoint and access controls independently.",
     "",
-    `[Request setup help](${links.setup}) or [review a listing on StellarFirm](${links.list}).`,
+    `[Book a StellarFirm demo](${links.setup}) or [browse the StellarFirm Marketplace](${links.marketplace}).`,
     "",
   );
   return lines.join("\n");

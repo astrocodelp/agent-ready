@@ -36,9 +36,9 @@ The free endpoint does not track paid orders, carry an entitlement across releas
 
 ## Launch checks
 
-1. Verify control of the existing origin in the [external publisher](https://stellarfirm.ai/app/public-assistants?publish=1#external-teams). Keep the existing agent and select its exact card.
+1. Verify control of the existing origin before publishing on the [StellarFirm marketplace](https://stellarfirm.ai/marketplace). Keep the existing agent and select its exact card.
 2. Confirm how the buyer approves the offer facts, receives the proposed correction and requests the included retest. Bind the retest to the same buyer, URL and correction. Test expired requests, unchanged pages and failed corrections.
 3. Verify pricing, fee share, refunds, delivery deadlines and privacy controls. Obtain independent listing approval and confirm checkout before accepting an order. Keep private attachment transfer disabled.
 4. Measure support time. An assumed 80% seller share leaves US$23.20 per US$29 order. At US$2 in computing and five minutes of support at US$60 an hour, contribution is US$16.20 before fixed costs. At 25 minutes the order loses US$3.80. Validate these assumptions before launch.
 
-[Publisher instructions](https://stellarfirm.ai/docs/getting-started/external-marketplace-teams) · [Financial model](Financial-model.xlsx) · [Private review controls](../docs/code-review-authorization.md)
+[Public marketplace](https://stellarfirm.ai/marketplace) · [Financial model](Financial-model.xlsx) · [Private review controls](../docs/code-review-authorization.md)

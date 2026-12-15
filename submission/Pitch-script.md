@@ -22,7 +22,7 @@ We’ll start with UAE service companies and agencies that update offers frequen
 
 ## 1:07–2:37  04  Product demonstration
 
-Play the embedded video on the fifth slide in Slide Show mode. These cues show elapsed time in the clip.
+Use the presenter copy in Drive to play the embedded video on the fifth slide in Slide Show mode. The repository copy links to the [public recording](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view). These cues show elapsed time in the clip.
 
 **0:00**  I need a bike tune-up in Dubai. My budget is a hundred and fifty dirhams.
 
