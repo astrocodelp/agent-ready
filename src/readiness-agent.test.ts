@@ -64,7 +64,7 @@ describe("A2A public page review", () => {
       await app(req, {
         setHeader() {},
         writeHead(code: number) { status = code; },
-        end(text: string) { body = JSON.parse(text); },
+        end(text: string | Buffer) { body = typeof text === "string" ? JSON.parse(text) : text.toString("utf8"); },
       });
       return { status, body };
     }
@@ -121,9 +121,32 @@ describe("A2A public page review", () => {
     const { call, fetcher } = fixture();
     fetcher.mockResolvedValue({ ...ok, body: form });
     const data = (await call(request("discover https://shop.example/"))).body.result.message.parts[0].data;
-    expect(data.offers[0]).toMatchObject({ price: null, action: "quote", quoteUrl: "https://shop.example/#request" });
+    expect(data.offers[0]).toMatchObject({ price: null, action: "quote", quoteUrl: "https://shop.example/request/", terms: "https://shop.example/service-terms/" });
     const budget = await call(request("match AED 12000 https://shop.example/ Forward deployed engineering"));
     expect(budget.body.result.message.parts[0].data.decision).toBe("stop");
+  });
+
+  it("serves separate, public quote and scope pages at the destinations listed on the homepage", async () => {
+    const { call, fetcher } = fixture();
+    const paths = ["/request/", "/service-terms/"];
+    const home = new JSDOM(form).window.document;
+    expect([...home.querySelectorAll("[data-offer-id=engineering] a")].map(link => link.getAttribute("href"))).toEqual(paths);
+    const docs = [];
+    for (const path of paths) {
+      const result = await call(null, path);
+      expect(result.status).toBe(200);
+      docs.push(new JSDOM(result.body).window.document);
+    }
+    const [requestPage, termsPage] = docs;
+    expect(requestPage.querySelector("h1").textContent).toBe("Request a quote");
+    expect(termsPage.querySelector("h1").textContent).toBe("Service terms");
+    expect(termsPage.querySelector('a[href="/request/"]')).not.toBeNull();
+    expect(requestPage.querySelector('a[href="https://stellarfirm.ai/book-a-demo"]')).not.toBeNull();
+    const drafts = [...requestPage.querySelectorAll('a[href^="mailto:"]')].map(link => new URL(link.href));
+    expect(drafts).toHaveLength(2);
+    expect(new Set(drafts.map(link => link.searchParams.get("subject"))).size).toBe(2);
+    expect(drafts.every(link => link.pathname === "hey@stellarfirm.ai")).toBe(true);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("keeps the buyer commands inside the same privacy, validation and quota rules", async () => {

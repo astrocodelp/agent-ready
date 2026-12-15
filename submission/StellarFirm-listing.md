@@ -16,7 +16,7 @@ Start with the [free check](https://agent-ready-phi-one.vercel.app/). It compare
 
 Your team approves and installs the change. If the check finds no supported issue, use the free result and skip the purchase. A retest can show a remaining failure. It cannot establish live availability, guarantee sales or prove that a payment succeeds.
 
-For hands-on integration and repeated checks after releases, [hire a forward deployed engineer](https://agent-ready-phi-one.vercel.app/#next). Keep private files, credentials, personal details and signed URLs out of this public service.
+For hands-on integration and repeated checks after releases, [hire a forward deployed engineer](https://agent-ready-phi-one.vercel.app/request/). Keep private files, credentials, personal details and signed URLs out of this public service.
 
 ## Publisher settings
 

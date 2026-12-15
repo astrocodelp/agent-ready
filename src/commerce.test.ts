@@ -30,7 +30,7 @@ describe("static commerce inspection", () => {
     const home = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
     expect(inspectCommerce(home, origin + "/")).toMatchObject({
       company: "Agent Ready", blockers: [], offers: [{ id: "engineering", action: "quote",
-        price: null, currency: null, url: origin + "/#request", terms: origin + "/#engagement", blockers: [] }],
+        price: null, currency: null, url: origin + "/request/", terms: origin + "/service-terms/", blockers: [] }],
     });
   });
 

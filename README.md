@@ -13,7 +13,7 @@ Make your company easy for AI agents to find and your services easy to buy. Agen
 
 The baseline stays with you. It is an editable reference. It cannot authorize an order. Version it alongside your release tests and review every proposed change. Never include private data.
 
-The free check works without a model key. [Work with a forward deployed engineer](https://agent-ready-phi-one.vercel.app/#next) to implement your offers, connect a booking or checkout system and maintain tests for each release. Your team controls production and payments.
+The free check works without a model key. [Work with a forward deployed engineer](https://agent-ready-phi-one.vercel.app/request/) to implement your offers, connect a booking or checkout system and maintain tests for each release. Your team controls production and payments.
 
 ## Try both sides of a booking
 
