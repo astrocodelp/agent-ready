@@ -2,193 +2,186 @@
 
 **Short description**
 
-Agent Ready checks a website for free and flags gaps that can make prices and products harder for AI assistants to find. Teams can review code locally or use a public GitHub link. Businesses can hire our engineers to implement the changes. We also plan to sell a one-page review through the existing Agent Ready agent on the StellarFirm Marketplace.
+Agent Ready helps companies make their services easier for AI agents to discover and buy on a customer’s behalf. A free check compares what a business publishes about a service with what a buyer can see and where they can book, request a quote or check out. Our proposed engineering service implements these paths and checks them again when offers change.
 
-**Entry notes for the applicant**
+**Applicant checklist**
 
-The sections below follow the [submission guide](https://create-ai-agents-competition.in.howspace.com/submit), pages 33 and 34. Each Business Canvas section answers four questions in order. Match the answers to the live portal fields and length limits. Keep these notes out of the application.
+These answers follow the [submission guide](https://create-ai-agents-competition.in.howspace.com/submit), pages 33–34. Keep this checklist out of the portal.
 
-- Add verified merchant findings to Canvas sections 1, 2 and 6 and the validation slide. Include the sample size, dates, manual baseline, observed issue, change made and any genuine buying signal. Get permission for quotations.
-- Confirm the registered applicant, team roles, contact details and any declarations in the portal. Keep personal information out of public files.
-- Supply the final accessible pitch video link after recording. Check that the demonstration embedded in the presentation is the version played in the pitch. Test all judge links while signed out.
+- Add verified merchant observations to Canvas sections 1, 2 and 6 and the validation slide. Include dates, sample size, the manual baseline, feedback, changes and any actual commitments. Obtain consent for quotations.
+- Confirm the participant details, declarations and field limits. Verify the public release and all judge links from a signed-out browser.
+- Provide the final accessible pitch video link. The pitch must play the same demo embedded in the presentation. Keep the participant visible and explain the demonstration aloud.
 
 ## AI Agent Business Canvas
 
 ### 1. Problem
 
-1. A hotel buyer asks an assistant to compare date gift boxes. One costs AED 65 for 12 dates, another AED 90 for 24. Without both pack sizes the buyer must reopen the catalog.
-2. Retailers and agencies face this risk whenever an offer changes. We need client data to measure how often it happens.
-3. Staff must check the page, correct the answer and repeat the test. We will measure the minutes and corrections per change. Lost sales remain unquantified.
-4. In [Ora's study](https://arxiv.org/pdf/2609.34951#page=11), pricing answers based solely on a business's own pages scored 60.4% for factual accuracy. Other answers scored 36.9%. This comparison concerns the source of the answer. Agent Ready's impact needs a separate field test.
+1. A buyer asks an assistant to find a Dubai bike tune-up under AED 200. If the service page says AED 180 but its structured data has a stale price or the link opens the wrong repair, the buyer has to start again.
+2. Service companies and agencies face this risk each time they change an offer, its terms or a booking system. The frequency needs field measurement.
+3. Staff compare published details, check the destination, correct the source and rerun the test. We will measure minutes per release, errors and lost handoffs. Lost sales remain unquantified.
+4. [Ora’s pricing study](https://arxiv.org/pdf/2609.34951#page=11) found answers using only a business’s own pages scored 60.4% on requested facts, compared with 36.9% for other answers. The study motivates a source check. It leaves the impact of Agent Ready on bookings open.
 
 ### 2. Market opportunity
 
-1. [DMCC reported over 290 e-commerce firms in its Dubai district in February 2023](https://dmcc.ae/latest-news/dmcc-e-commerce-ecosystem-boost-mena-regions-usd-32-billion-e-commerce-sector). We model 290 as a historical reference group. The current UAE-wide market size is unverified.
-2. To test demand, we will count quotes requested, paid pilots accepted and self-service purchases separately.
-3. At AED 144,000 annually per engineering client, the local opportunity would total AED 41.76 million if all 290 bought (illustrative TAM). Assuming 20% qualify gives 58 firms or AED 8.352 million (SAM). Two engineers could serve six clients or AED 864,000 in annualized fees (SOM). This excludes marketplace sales.
-4. We would start with Dubai retail teams that update their own catalogs regularly. An agency may refer clients or buy for its portfolio. We count each engagement once.
+1. [DMCC reported over 290 e-commerce firms in its Dubai district in February 2023](https://dmcc.ae/latest-news/dmcc-e-commerce-ecosystem-boost-mena-regions-usd-32-billion-e-commerce-sector). We use 290 as a historical local reference. The number selling suitable services and the current UAE market size remain unknown.
+2. Customer validation is pending. We will count requests for quotes, accepted pilots, payments and renewals separately.
+3. At AED 144,000 per year, the reference group would represent AED 41.76 million if all bought. This is a local TAM illustration. Assuming 20% qualify gives a SAM of 58 firms or AED 8.352 million. Six clients would fill two engineers’ capacity, an illustrative SOM ceiling of AED 864,000 annualized.
+4. Start with UAE companies that regularly update several bookable services. Agencies that maintain those sites are potential partners or buyers. Count each signed engagement once.
 
 ### 3. Solution
 
-1. A free public website check highlights what agents can discover. In a separate workshop, an authorized HTML snapshot and a customer goal become a tested, read-only lookup that the owner can inspect.
-2. The agent chooses a product or service lookup. If the literal search fails, it changes one matching rule and reruns the tests. This gives the reviewer working code and a test result to inspect.
-3. The owner selects a page and presses **Run agent**. After review, the owner can download a ZIP containing code, source evidence and a test receipt, or prepare an unsent email with that ZIP attached.
-4. The free check and workshop work today. In our fictional shop, the exact phrase "date gift boxes" found zero matches. One retry found both boxes with their original prices.
+1. Check the public offer, identify conflicting facts and test whether a buyer with a specific budget can reach the correct route. An owner-approved baseline lets the team repeat the check after a release.
+2. The agent compares the requested service, price, currency and terms link against the source. It can stop for ambiguity, ask for a quote or prepare a matching offer for human review.
+3. A public URL triggers the check. A buyer supplies the service and budget. The business can export service HTML with structured data and give a developer the instructions to implement and test the route.
+4. In the fictional Spoke Dubai sandbox, a bike tune-up costs AED 180. After the buyer checks the scope and terms, approval produces a local receipt showing AED 0 charged. It creates no real booking.
 
 ### 4. Current solutions
 
-1. A merchant can ask a developer to compare a catalog with an assistant's answers after each release.
-2. The developer can inspect the page, run an agent evaluation, write a search tool and record results in a spreadsheet.
-3. Reviewers may lose track of which page version produced an answer or whether the original question passed after a change.
-4. A reason to switch would be fewer review minutes per accepted change at equal or better accuracy. We would compare both processes on identical pages and questions.
+1. Teams manually inspect a service page and ask a developer to verify its structured data, pricing and destination.
+2. They may also use search tools, assistant evaluations and a spreadsheet of checks after each release.
+3. A page may still list the correct service while a machine-readable price or booking link points elsewhere. Separate checks make the change harder to trace.
+4. We would compare the manual workflow with a repeatable, merchant-approved test. The buying case depends on fewer missed regressions and fewer review minutes at equal or better accuracy.
 
 ### 5. Target audience
 
-1. Buyers benefit when the assistant returns comparable offers. Merchants can verify product details and developers receive a reproducible test case.
-2. A commerce manager or agency delivery lead runs the free check. A commerce director or agency principal would approve engineering work. A team with a developer could choose a one-page review instead. The merchant controls publication.
-3. Our first use case is a small public retail catalog with pack sizes and prices. Service directories are a second use case where the published answer may be "Price on request."
-4. We would invite delivery leads to bring one permitted page and a customer question to a live review. A failed search gives the team a concrete issue to scope with an engineer.
+1. Buyers benefit when an assistant finds the right service within budget. The merchant can verify the route and the developer gets a reproducible test.
+2. A commerce manager or agency lead runs the free check. A commerce director or agency owner approves spending. The client’s developer controls release.
+3. Start with companies offering repairs, appointments and other services with public terms. Quote-only services need a clear route to request a price.
+4. Reach operators through direct outreach and agency introductions. Ask each for a permitted page and a real buyer question.
 
 ### 6. Ideal customer persona
 
-1. Our proposed first user is a commerce lead at a Dubai retailer who coordinates catalog updates and assigns defects to developers.
-2. Before release, they need the product owner to check the price and unit even when buyers use different words from the catalog.
-3. We expect a check at launch and after each catalog change. We will measure repeat usage in the pilot.
-4. The Dubai gift shop and Abu Dhabi bike workshop are fictional. We have no verified customer results, commitments or savings to report here yet.
+1. A Dubai service operator manages offers across several locations and coordinates price changes with a web team.
+2. The operator needs agents to find the exact service, stay within budget and send buyers to the correct booking or quote page.
+3. We expect teams to repeat checks after changes to services, prices or booking providers. Measure actual frequency during the pilot.
+4. Spoke Dubai and the gift shop are fictional demonstrations. We have no verified user results, sales or realized savings to report.
 
 ### 7. Key differentiators
 
-1. A reviewer can follow one customer phrase back to individual HTML entries and forward to a downloadable tool, with tests for that same phrase.
-2. The owner may specify exactly which titles should appear, including an empty result. The workshop blocks export if the final search returns the wrong set, even when the number of results is right.
-3. A client sees which offer failed, whether the change fixed it and what remains untested. The proposed engineering service would also take responsibility for reproducing the result on staging.
-4. We will compare correct answers, invented prices, review minutes and accepted changes per engineer hour on matched tasks. Every failed attempt stays in the figures.
+1. The team can follow one buyer request from the visible offer through the structured price to the exact next step and preserve that case for the next release.
+2. Each client owns a regression library of approved offers, buyer constraints, expected stops, prior failures and fixes. The engineering service would maintain that history with the client.
+3. A fresh comparison flags changes to the seller, offer, price, scope, terms link or destination. The developer can isolate the change before approving a replacement baseline.
+4. Test five merchants with ten questions each on ordinary and corrected staging pages. Score 100 attempts for correct facts, appropriate stops and correct routes. Separately introduce 15 known changes and record detections, false alarms, installation effort and reviewer minutes.
 
 ### 8. Competitors
 
-1. A direct alternative is an embedded engineering provider such as [UltraDeployment](https://ultradeployment.com/uae). An internal developer or a tool such as [Ora](https://ora.ai/docs) can also cover parts of the work.
-2. UltraDeployment offers broad implementation and systems integration in the UAE. Ora tests live agent journeys across websites. Internal developers know their own systems but need time to maintain the checks.
-3. [Ora](https://ora.ai/pricing) offers a free tier and a US$99 monthly Starter plan. Custom engineering depends on scope. We propose US$29 for a page review with a recommended correction when needed and instructions to retest, or AED 12,000 for a month with 40 hours of hands-on engineering.
-4. Our longer-term advantage would come from reusable tests for common catalog formats, with merchant permission, and engineers who can reproduce a failure across releases. We do not yet have a proprietary customer dataset.
+1. Alternatives include an internal developer, [Ora](https://ora.ai/docs) and an embedded engineering provider such as [UltraDeployment](https://ultradeployment.com/uae).
+2. Internal developers know their booking system. Ora tests live agent journeys. UltraDeployment offers broader AI implementation. We focus on verifying a merchant’s offer and preserving its acceptance tests across releases.
+3. The public check is free. We propose US$29 for a correction draft and one fresh retest of the same URL or AED 12,000 monthly for implementation and repeat testing. Compare total developer time, coverage and cost on identical tasks before claiming savings.
+4. Each reviewed release adds client-specific test cases. The advantage we aim to build is faster diagnosis and fewer recurring errors. We have no exclusive dataset or measured competitive advantage yet.
 
 ### 9. Go-to-market plan
 
-1. Start with a free website check and one buyer question. Clients who want us to implement the changes can hire an engineer. Clients with developers could buy a one-page review once self-service sales open.
-2. Reach commerce leads directly and seek introductions from agencies. Budget AED 3,000 per month for acquisition. Seek verification and payment support for the existing Agent Ready agent on [StellarFirm](https://stellarfirm.ai/marketplace).
-3. Starting with our first paid engagement, we target three clients by month three, a second engineer in month six and six active clients by year end. The forecast assumes seven wins, one exit and 50 paid client-months, or AED 600,000 in fees.
-4. Track free checks that lead to a qualified review, paid engagements, time to first accepted change and renewals. Track marketplace purchases and repeat orders separately once the listing is available.
+1. Start with one free offer check and a live review of a missed service, stale price or wrong route. Scope a paid implementation only when the buyer confirms the problem.
+2. Budget AED 3,000 monthly for outreach and agency introductions. Seek publisher verification for the existing external Agent Ready service on [StellarFirm](https://stellarfirm.ai/marketplace).
+3. From the first paid month, target three clients by month three. Add a second engineer in month six if a fourth client commits and cash allows. Seven wins and one exit give six clients at year end.
+4. Track qualified reviews per free check, paid wins, time to an accepted release, repeat testing and renewals. Track marketplace orders separately after launch.
 
 ### 10. Commercial model
 
-1. After the free check, we propose two paid routes. **Forward Deployed Engineer as a Service** would cost AED 12,000 per month for 40 hours of implementation and testing alongside the client. On StellarFirm we propose US$29 to review one public URL, recommend a correction if needed and explain how to retest it.
-2. At three clients per engineer and 20 accepted kits per client per month, direct cost would be AED 425 per kit including labor, tools, hosting and model retries.
-3. One fully booked engineer would bring AED 36,000 monthly in fees against AED 25,500 in direct costs. Gross margin would be 29.2%. After AED 6,000 overhead, AED 4,500 would remain. Idle hours reduce margin.
-4. We need working capital until three clients cover one engineer and overhead. We assume zero marketplace sales until listing approval and verification of fees and costs.
+1. **Forward Deployed Engineer as a Service** would cost AED 12,000 per client per month for 40 hours. The engineer implements public service offers, integrates the approved route and retests it after changes. A proposed US$29 StellarFirm order covers one correction draft and one fresh same-page retest after the merchant publishes the change.
+2. Assume 20 accepted kits per client-month. One kit covers an offer, its route and evidence for a release. Include failed attempts and retests in the same kit. Direct cost is AED 425 at full utilization and AED 481 in the first-year scenario.
+3. Three clients bring AED 36,000 monthly against AED 25,500 direct costs. Gross margin is 29.2%. After AED 6,000 overhead, AED 4,500 remains. Two clients lose AED 7,000 a month. Year one models AED 600,000 in fees and AED 47,000 operating surplus.
+4. The forecast needs at least AED 25,500 to cover its largest cumulative operating loss before collection delays and launch costs. Secure funding before hiring. Exclude all marketplace income and expenses until the paid service is verified.
 
 ### 11. Operational and agent model
 
-1. The workshop uses browser-based rules and public HTML. It tests a local lookup and builds a browser tool. A separate public-page scanner offers optional model-assisted drafting through Fireworks Nexus.
-2. The owner sets the goal. The agent selects the tool, tests it and makes at most one matching adjustment. The owner reviews the source and approves each export. A developer and the site owner control release.
-3. The workshop keeps the pasted page in the browser. It requires permission for custom input, takes no site credentials and has no publishing access. The separate hosted route is for public URLs only.
-4. On two fictional pages, literal matching passed six of nine checks. The three misses were "gift boxes", "date gift boxes" and "wheel repairs". The retry passed all nine. The workshop also excluded a changed card and rejected an extra order field. These tests measure local lookup behavior.
+1. Rules parse public HTML and JSON-LD, compare offers with visible evidence and match a service to a budget. A separate optional drafting path uses Fireworks Nexus. The buyer sandbox and local workshop need no paid model.
+2. The merchant approves the facts and baseline. The buyer reviews the proposed booking and can discard it. Only explicit approval creates a local sandbox receipt. The developer controls deployment.
+3. The hosted check takes public HTTPS pages. Baseline files stay with the owner. Never include credentials or personal details. Live private file delivery is disabled.
+4. In a local test on the fictional shop, the AED 180 tune-up passed for review at AED 200 and stopped at AED 150. A simulated update to AED 210 in both HTML and JSON-LD triggered a baseline warning and stopped the buyer. All 12 scripted decisions and 8 baseline comparisons matched expectations. In a separate lookup benchmark, six of nine checks passed with literal search and nine passed after one retry per page.
 
 ### 12. Key partners and scale
 
-1. We need merchant owners to define the correct answers and developers to provide approved staging environments. Self-service sales require StellarFirm verification and payment support. No partnership is assumed.
-2. Different page structures, limited browser support, changing prices and delayed owner sign-off can slow delivery. An engineer must confirm each integration in the client's environment.
-3. Local tests run on the user's device. Engineering time limits the paid service. At 120 delivery hours per month, one engineer can cover three 40-hour engagements. We would add a second engineer for the next group.
-4. Vasileios Drosatos leads product and engineering. The next steps are to test real merchant pages, learn whether three clients can share one engineer and confirm a second engineer can reproduce the same checks before scaling to six clients.
+1. Merchants provide verified service details. Developers supply staging access and test the destination. Agencies can introduce buyers. No partnership is assumed.
+2. Unsupported page structures, changed prices, stale terms, unavailable booking systems and approval delays can block delivery.
+3. One engineer has 120 delivery hours for three clients each month. Reusing the client’s tests helps prioritize what needs review. Add capacity only against funded demand.
+4. Vasileios Drosatos leads product and engineering. Next, validate real service pages, measure time to an accepted change and confirm that another engineer can reproduce each test before expanding.
 
 ## AI Agent Card
 
 ### 1. Defined task
 
-Turn one approved public product or service page into a tested, read-only lookup that a developer can review. The output includes the source entries, the proposed tool and the outcome of each search check.
+Determine whether a buyer can identify the right company and service, verify the published offer and reach a booking, quote or checkout step. Prepare a matching offer for human review or explain why to stop.
 
 ### 2. Trigger
 
-The owner selects an example or pastes authorized HTML, enters a customer goal and presses **Run agent**. They can provide a search phrase and its expected results. A direct example link starts the same workflow with preset inputs.
+The merchant submits one permitted public HTTPS URL. A buyer can add a service name, budget and currency. In the fictional shop, selecting a repair starts a separate local booking preview.
 
 ### 3. Workflow
 
-1. Read the page in an isolated HTML template. Exclude hidden content, scripts and unsupported entries. Retain the original article positions.
-2. Match the goal to a product catalog or service directory. Stop and request clarification if the task is ambiguous or unsupported.
-3. Test the literal search against listed titles, the customer phrase and an absent item.
-4. If a check fails, try common English word forms once. Require every search term to occur in the same offer. Repeat the checks and reject an extra action parameter.
-5. Check any supplied Agent Card against the trusted fingerprint, website origin, selected skill and supported interface. Exclude an untrusted card.
-6. Build a preview and machine-readable descriptions. Compare the output to the source and show the results for review.
-7. After approval, package the files and a receipt locally. The owner decides whether to share them.
+1. Read the initial HTML. Look for an identifiable business and supported structured offers.
+2. Compare the public service name, scope, price and currency with the visible offer. Check for matching terms and action links.
+3. For an explicit buyer request, require one matching service and currency. Stop for uncertainty, missing facts, quote-only pricing or a price above the limit.
+4. Return the offer and destination for human review. The scanner never follows the booking link or submits payment.
+5. The merchant can generate service HTML and JSON-LD locally, then ask a developer to integrate the approved route. Save a baseline only after reviewing the facts.
+6. Rerun a fresh check for the same page after a release. Investigate changes before accepting a new baseline.
+7. In the sandbox only, a person can approve the prepared booking or discard it. Approval creates a local receipt with no charge.
 
 ### 4. Tools and integrations
 
-The browser uses local JavaScript rules, an HTML parser, Web Crypto for SHA-256 fingerprints and a ZIP writer. The kit includes a WebMCP browser tool, JSON-LD and a text guide. The local demo makes no language model calls. The hosted scanner can use Fireworks Nexus for optional drafts. The existing Agent Ready Agent-to-Agent (A2A) endpoint accepts one public HTTPS URL for seven static checks, a recommended correction if needed and instructions for a fresh retest. It also offers three checklists.
+The scanner parses HTML and structured data. The existing Agent-to-Agent (A2A) endpoint supports discovery, budget checks and a fresh check against an offer fingerprint. Send a public URL or a budget request such as `match AED 200 https://agent-ready-phi-one.vercel.app/merchant/ Bike tune-up`. The browser generates offer markup locally. Developers can run `agent-ready retest https://agent-ready-phi-one.vercel.app/merchant/ --baseline offers.json` with that page’s approved baseline. Optional hosted drafting uses Fireworks Nexus, with automatic model selection by default. The separate workshop produces a read-only WebMCP lookup.
 
 ### 5. Data sources
 
-The workshop uses a fictional example or owner-supplied public HTML, its HTTPS origin, the customer goal and any expected results. The owner can supply a saved public Agent Card and an independently trusted fingerprint. Prices come from the listed descriptions. The workshop has no connection to inventory, customer records or payment systems.
+The public page provides the seller, service description, price or quote status, currency, terms link and destination. The buyer supplies a budget. The owner supplies a reviewed baseline for comparison. Spoke Dubai’s two repairs and the gift shop catalog are fictional.
 
 ### 6. Shape
 
-One rule-based agent coordinates the workshop. It chooses a lookup, runs checks and decides whether to retry. The parser, lookup and validators are tools. The existing A2A service provides another entry point. The proposed StellarFirm listing uses the same service. The kit's reviewer profile remains inactive unless imported separately.
+One rule-based agent checks the offer and decides whether it fits the buyer’s constraints. The parser, matcher, baseline comparison and markup generator are tools. A2A provides another entry point. The sandbox demonstrates a buyer’s approval step in the browser.
 
 ### 7. Human approval points
 
-- The owner confirms permission and removes private information before using custom HTML.
-- The owner checks the retrieved offers, excluded items, card status and tool scope. They can edit the input and rerun the tests.
-- Each download needs explicit approval. Changing the search or downloading a file clears the approval. The checkbox records a local declaration of consent.
-- The owner chooses any email recipient and sends the draft separately. An authorized developer tests staging. The site owner decides whether to publish.
+- The owner confirms permission and checks service details before generating markup or saving a baseline.
+- A developer verifies the real destination, tests the release and controls deployment.
+- The buyer reviews the seller, service, price and scope. They can discard the preview. Only explicit approval creates a sandbox receipt.
+- An owner approves each separate workshop export. Changing the search clears approval.
 
 ### 8. When unsure or it fails
 
-Unsupported goals such as booking a repair stop the run. A search for an absent product returns no substitute. A missing or changed card leaves the lookup available but removes the A2A reference. A failed retest or a mismatch between the source and the drafts blocks export. The owner can correct the page or expected titles and rerun, or ask a developer to investigate.
+A missing or ambiguous service, conflicting price, currency mismatch or insufficient budget stops the match. A quote-only offer needs a firm price before a budget decision. Changed details require fresh review. The buyer can cancel the preview. A mismatch in the separate workshop blocks export.
 
 ### 9. Data handling
 
-The HTTPS workshop processes pasted HTML in browser memory without uploading it. Close the tab to end the session. The user controls downloaded files and email copies. The receipt includes test phrases, file fingerprints and the review decision. Keep review files private.
+The scanner sends a public URL to the server. Eligible scans may remain in memory for ten minutes and successful draft batches for six hours. Optional drafting can send the URL, page metadata, links, form labels and up to 6,000 characters of public text to the provider. A retry can include the draft and validation error. Provider retention is separate.
 
-An optional local review accepts a pasted snippet, a UTF-8 file or a public GitHub link. Fetching a public file or pull request contacts GitHub directly. Code and proposed patches stay in the browser until the user chooses to download or share them. Private A2A file delivery is disabled. A prototype checks buyer authorization and evidence of a bilateral NDA before a proposed handoff. An agreement cannot guarantee the conduct of a recipient.
-
-The separate scanner sends a public URL to the server. Optional drafting can send the address, page metadata, links, form labels and up to 6,000 characters of public text to the model provider. A card retry can include the draft and validation error. Eligible scans may stay in server memory for ten minutes and successful draft batches for six hours. These limits apply to the application cache. Provider retention is separate.
+The browser keeps baseline files, sandbox receipts and locally generated markup under the user’s control. Local code review accepts an excerpt or a file. Choosing a public GitHub link contacts GitHub. Private A2A delivery remains disabled. An offline test verifies signed authorization against synthetic release evidence. An agreement cannot guarantee recipient conduct.
 
 ### 10. Cost per task
 
-- A local run including the retry makes zero billable model or tool calls. Hosting and human time still have costs.
-- Our service model assumes 20 accepted kits in 40 hours per client-month. Two hours at AED 200 per hour would cost AED 400 per kit, including rework.
-- Add AED 20 for tools and hosting plus AED 5 for optional model calls and retries. The direct cost estimate is AED 425 per accepted kit at full capacity.
-- Year one allows for idle time. AED 481,000 in direct costs divided by 1,000 accepted kits would cost AED 481 per kit.
-- US$29 is the proposed self-service price for one page review, a suggested correction if needed and retest instructions. Marketplace fees and support time remain unverified.
+- The local sandbox uses no paid model or external payment tool. Hosting, engineering time and optional drafting still have costs.
+- The engineering scenario budgets two hours at AED 200 per hour plus AED 20 in hosting and tools and AED 5 for model use and retries per accepted kit.
+- Direct cost is AED 425 per kit at full capacity. Year one averages AED 481 including idle hours, assuming 1,000 accepted kits.
+- A proposed US$29 review would contribute US$16.20 before fixed costs if the seller keeps 80% and spends US$7 on computing and support. Neither assumption is verified.
 
 ### 11. Built and planned
 
-**Built**
+**Built in the prototype**
 
-- Local product and service lookup, literal search, one limited retry and a comparison with expected results.
-- Source evidence, optional card checks, owner approval, ZIP export and an unsent email draft.
-- Public page scan, optional hosted drafting and the existing A2A service for assisted checks.
-- Local file or GitHub review with downloadable patches and pull request drafts for supported source files and simple database changes. No repository write, database execution or automatic deployment.
-- An offline prototype for approved A2A attachments. The public endpoint accepts only text.
+- Public offer checks, exact service and budget matching, owner-approved baselines and fresh comparisons.
+- Local service HTML and JSON-LD generation, portable budget tests and command-line retesting of local builds or a public site.
+- A buyer sandbox with approval, cancellation and a local receipt. No appointment or charge occurs.
+- A separate read-only catalog workshop, optional hosted drafting and local source review with downloadable patches for supported cases.
+- An offline private attachment authorization exercise using synthetic data.
 
 **Planned**
 
-- Merchant trials on authorized sites and independent checks of tool registration on staging.
-- Embedded engineering engagements with recurring tests after catalog changes.
-- A US$29 review through the existing external Agent Ready A2A endpoint on StellarFirm. The public review works. Paid delivery still needs publisher access, verification, independent approval and checkout.
-- Live authorization for confidential attachments after the consent flow, seller controls and verification infrastructure have been tested.
-- Broader page support and reusable checks based on observed failures.
+- Merchant trials on staging and measured comparisons with manual work.
+- Monthly engineering engagements to integrate and maintain service journeys.
+- One paid same-page correction and retest on StellarFirm. Publisher verification, approval and checkout are pending.
+- Confidential transfers only after live authorization, access controls and verification infrastructure are in place.
 
 ### 12. Limitations
 
-- Each static snapshot can contain up to 150,000 characters and 30 articles. It needs one business heading and a consistent structure for each product or service.
-- Matching uses a limited English vocabulary. It can miss synonyms. A stale page can still yield a stale answer.
-- The lookup cannot check live stock, place an order, book a service or publish changes.
-- A matching card fingerprint does not establish that the endpoint works. Browser registration and behavior in a real assistant need separate tests.
-- The sample results describe two fictional pages. They do not establish a general accuracy rate or customer demand.
+- A static check cannot establish availability, legal meaning of terms or successful payment.
+- An unchanged link to a separate terms page can conceal changes at that destination. A human must review it.
+- Budget matching needs a supported offer, one exact service and the same currency. It performs no foreign exchange.
+- Drift detection requires an approved reference and a new check. The prototype does not continuously monitor a site.
+- The sandbox never places a real order. The separate workshop’s nine checks cover two fictional pages and do not measure market demand.
 
 ### 13. Links
 
-- [Start a new workshop](https://agent-ready-phi-one.vercel.app/workshop/). No account, installation or API key is required.
-- [Compare the two gift boxes](https://agent-ready-phi-one.vercel.app/workshop/?topic=catalog). Open **Search results and evidence** and **How the agent checked its work** for the test results and decision log. Try "pistachio" for a missing item.
-- [Check repair services](https://agent-ready-phi-one.vercel.app/workshop/?topic=services). Confirm that wheel repair retains "Price on request."
-- [Review the public page scanner](https://agent-ready-phi-one.vercel.app/). Its [A2A description](https://agent-ready-phi-one.vercel.app/.well-known/agent-card.json) covers the public page review and checklist skills.
-- [Judge guide](Judge-guide.md) · [Pitch deck with embedded demo](Agent-Ready.pptx) · [Screen recording](Agent-Ready-Demo.mp4)
-
-The [business plan](Business-plan.md) and [financial model](Financial-model.xlsx) contain the assumptions behind the service estimates.
+- [Free website check](https://agent-ready-phi-one.vercel.app/) · [Fictional Spoke Dubai](https://agent-ready-phi-one.vercel.app/merchant/) · [AED 180 tune-up](https://agent-ready-phi-one.vercel.app/merchant/#tune-up)
+- [A2A service description](https://agent-ready-phi-one.vercel.app/.well-known/agent-card.json) · [Seller price change](https://agent-ready-phi-one.vercel.app/merchant/check.html) · [Read-only gift shop workshop](https://agent-ready-phi-one.vercel.app/workshop/?topic=catalog)
+- [Judge guide](https://github.com/astrocodelp/agent-ready/blob/main/submission/Judge-guide.md) · [Pitch deck](https://github.com/astrocodelp/agent-ready/raw/main/submission/Agent-Ready.pptx) · [Screen recording](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view)
+- [Buyer and release tests](https://github.com/astrocodelp/agent-ready/blob/main/submission/Commerce-results.json) · [Business plan](https://github.com/astrocodelp/agent-ready/blob/main/submission/Business-plan.md) · [Financial model](https://github.com/astrocodelp/agent-ready/raw/main/submission/Financial-model.xlsx)

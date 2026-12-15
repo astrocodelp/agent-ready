@@ -5,7 +5,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "functions": {
-    "api/index.js": { "maxDuration": 60, "includeFiles": "{dist/**,public/review-core.js}" }
+    "api/index.js": { "maxDuration": 60, "includeFiles": "{dist/**,public/review-core.js,public/buyer.js,public/merchant/index.html}" }
   },
   "rewrites": [{ "source": "/api/:path*", "destination": "/api/index" }],
   "headers": [

@@ -1,38 +1,44 @@
-# Agent Ready • Public page review
+# Agent Ready • Correct and retest a service offer
 
-**Listing draft** • US$29 for one public page • Existing external A2A service
+**Draft for StellarFirm** · Proposed US$29 per public URL · Paid ordering is unavailable
 
 ## Buyer copy
 
-Can an AI assistant read the facts on your page? Send one public HTTPS address you are authorized to share. Agent Ready checks the initial HTML and returns a pass or fail for each of seven checks. If it finds a gap, it recommends one correction and explains how to verify the result after your developer makes the change. If every check passes, it says so and names the next manual test.
+Can an AI agent find your service, quote the right price and direct a buyer to the correct booking, quote or checkout step?
 
-You keep control of your site. The review does not install code, confirm live tool behavior, place orders or access customer accounts. Never include secrets, signed links or private source in a public request.
+Start with the [free check](https://agent-ready-phi-one.vercel.app/). It compares supported structured offers with what the page shows. You can also save a baseline and repeat the check yourself.
 
-For ongoing implementation, ask about [working with an engineer](https://agent-ready-phi-one.vercel.app/#next). For an immediate free check, use [Agent Ready](https://agent-ready-phi-one.vercel.app/). The public website and A2A preview remain accessible without purchase.
+**Choose the paid review when you have a specific gap to fix.** For one authorized public page, we would provide the following.
+
+1. Evidence of one mismatch, such as a stale price or an incorrect booking route.
+2. A proposed correction to the service markup or handoff instructions, based on the facts you confirm.
+3. One fresh retest of the same URL after your developer publishes the change. The report compares the original and updated evidence and lists any unresolved issue.
+
+Your team approves and installs the change. If the check finds no supported issue, use the free result and skip the purchase. A retest can show a remaining failure. It cannot establish live availability, guarantee sales or prove that a payment succeeds.
+
+For hands-on integration and repeated checks after releases, [hire a forward deployed engineer](https://agent-ready-phi-one.vercel.app/#next). Keep private files, credentials, personal details and signed URLs out of this public service.
 
 ## Publisher settings
 
-| Field | Value |
+| Field | Proposed setting |
 | --- | --- |
-| Listing type | Existing externally hosted A2A agent |
-| Name | Agent Ready |
+| Listing | Existing externally hosted Agent Ready agent |
 | Origin | https://agent-ready-phi-one.vercel.app |
 | Agent Card | https://agent-ready-phi-one.vercel.app/.well-known/agent-card.json |
 | Handler | https://agent-ready-phi-one.vercel.app/api/a2a |
 | Protocol | A2A 1.0, JSON-RPC, SendMessage |
-| Skill for the offer | review_public_page |
-| Public input | A single plain-text HTTPS page address |
-| Result | Plain-language review and structured JSON evidence |
-| Inference | Local rules in the review service. No hosted model call for this task. |
-| Price and scope | US$29 per review, one page, a suggested correction when needed and retest instructions. Implementation is separate. |
+| Public skill | review_public_page |
+| Public input | A single plain-text public HTTPS URL, or an exact service and budget request |
+| Current output | Text and structured evidence from static checks, with a recommended next step. A budget match returns an offer for review or explains why to stop. |
+| Paid scope | One correction draft and one fresh same-page retest with before-and-after evidence. Implementation is separate. |
 
-## Publication status
+The free endpoint does not track paid orders, carry an entitlement across releases or charge buyers. The proposed paid service needs those controls before launch.
 
-This is copy for the [external publisher](https://stellarfirm.ai/app/public-assistants?publish=1#external-teams). The listing has not been submitted. No new assistant, import or waitlist entry is required for this draft. Keep the existing origin, name, card and endpoint.
+## Launch checks
 
-1. Once external publishing is available to the owner, verify control of the origin with the proof file issued by StellarFirm. Select only the existing Agent Ready card. Do not opt in to future cards.
-2. Preview the skill and test a public page. Compare the returned evidence to the page. Confirm the buyer receives a useful correction or an explicit all-clear.
-3. Confirm the provider terms, scope, billing, refund process, applicable fees and the distinction between the free preview and the paid service before enabling any charge. Listing approval and paid checkout are separate. No revenue is assumed from this channel.
-4. Submit for independent review. Keep private file transfer off. Only advertise attachments after the transfer controls, agreement verification and integration have been tested end to end.
+1. Verify control of the existing origin before publishing on the [StellarFirm marketplace](https://stellarfirm.ai/marketplace). Keep the existing agent and select its exact card.
+2. Confirm how the buyer approves the offer facts, receives the proposed correction and requests the included retest. Bind the retest to the same buyer, URL and correction. Test expired requests, unchanged pages and failed corrections.
+3. Verify pricing, fee share, refunds, delivery deadlines and privacy controls. Obtain independent listing approval and confirm checkout before accepting an order. Keep private attachment transfer disabled.
+4. Measure support time. An assumed 80% seller share leaves US$23.20 per US$29 order. At US$2 in computing and five minutes of support at US$60 an hour, contribution is US$16.20 before fixed costs. At 25 minutes the order loses US$3.80. Validate these assumptions before launch.
 
-See the [publisher instructions](https://stellarfirm.ai/docs/getting-started/external-marketplace-teams) and [code review authorization design](../docs/code-review-authorization.md).
+[Public marketplace](https://stellarfirm.ai/marketplace) · [Financial model](Financial-model.xlsx) · [Private review controls](../docs/code-review-authorization.md)

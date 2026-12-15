@@ -329,7 +329,7 @@ function linksBlock(scan: ScanResult, kind: string): string {
     "## Before publishing",
     "",
     `1. Check the listing details with the owner of ${scan.origin}. Test the proposed service on staging.`,
-    `2. After approval, [verify the site on StellarFirm](${links.list}) to request a **${kind}** listing.`,
+    `2. Browse the [StellarFirm Marketplace](${links.list}) for examples before publishing your **${kind}** listing. Publishing may require sign-in and review.`,
   ].join("\n");
 }
 
@@ -543,6 +543,14 @@ export function planMarkdown(scan: ScanResult): string {
     `Score: **${scan.score}/100**. Scanned ${scan.url}.`,
     "",
   ];
+  if (scan.commerce) {
+    const { offers, blockers } = scan.commerce;
+    const matched = blockers.length ? 0 : offers.filter(o => !o.blockers.length && o.url).length;
+    lines.push("## Service discovery and purchase", "",
+      `${matched} of ${offers.length} offers have a matching handoff in the initial HTML. No purchase was attempted.`, "",
+      ...[...new Set([...blockers, ...offers.flatMap(o => o.blockers)])].map(issue => "- " + issue),
+      "", "Check the seller, scope, currency, price, terms and destination with the owner. Save the approved baseline and retest after each release.", "");
+  }
   let step = 0;
   for (const section of scan.sections) {
     const failing = section.checks.filter((check) => !check.pass && !check.status);
@@ -566,7 +574,7 @@ export function planMarkdown(scan: ScanResult): string {
     "Choose a relevant gap. Check each draft against the public page and test a customer task before publishing.",
     "Use an A2A card only for an agent you operate. Verify its endpoint and access controls independently.",
     "",
-    `[Request setup help](${links.setup}) or [review a listing on StellarFirm](${links.list}).`,
+    `[Book a StellarFirm demo](${links.setup}) or [browse the StellarFirm Marketplace](${links.marketplace}).`,
     "",
   );
   return lines.join("\n");
