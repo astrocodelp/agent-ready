@@ -1,19 +1,19 @@
-A Dubai hotel buyer wants date gift boxes. Can an AI assistant find the right prices on a shop’s website?
+I need a bike tune-up in Dubai. Can an agent find one for a hundred and fifty dirhams?
 
-Let’s try a fictional shop called Palm and Dune. Agent Ready reads a copy of the page, picks a catalog search, and checks that the tool rejects orders.
+Spoke Dubai, our fictional shop, charges a hundred and eighty. The agent stops. I’ll try two hundred. Now the service fits my budget.
 
-Here are two options. Twelve Medjool dates cost sixty-five dirhams. Twenty-four Khalas dates cost ninety. Both answers point back to the shop’s page.
+The cheaper offer is a flat repair. That’s a different job. The agent picked the tune-up and opened the right booking.
 
-Watch what changed. The exact phrase missed both boxes. The agent tried common word forms once. Now both offers appear, and the original product names still work.
+Before I approve, I can see what’s included. Labour for one bike. I supply any parts. I can still walk away.
 
-What about pistachio? The shop doesn’t list it. The search comes back empty.
+I’ll approve the example. There’s the receipt. This is a sandbox, so nothing was charged and no appointment was made.
 
-Here’s a second check. The owner has a trusted fingerprint for an Agent Card. When I change the card, the link drops out. The catalog still works.
+Now I’m the shop owner. This is what a buyer with a two hundred dirham budget can see today.
 
-The owner can open the evidence file and trace each answer back to the product that supplied it.
+I’ll save the offer I’ve checked. Then I’ll test a price increase.
 
-I’ve checked the drafts. I’ll approve this export. If I change the search, I’ll have to review it again.
+The new price is two hundred and ten dirhams. The website and its machine-readable offer agree. But my customer’s agent would now stop. That’s what a simple page check can miss.
 
-The download includes the files and a test receipt. A developer can try them on a staging site. The live shop stays untouched.
+I’ll restore the original price. The same buyer can continue again.
 
-Start with a free check of one public page. Add a code sample if you like. Use the workshop yourself, or hire an engineer to get the lookup running on your site.
+That’s Agent Ready. Check a public service page for free. Build a clear offer that people and agents can both read. Or hire a forward deployed engineer to connect your booking or checkout system and test it every time you make a change. Bring one service and one real customer request. We’ll show you where an agent would stop.

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { inspectCommerce } from "./commerce.js";
+import { checkedUrl } from "./core/card.js";
 import { compareOffers } from "../public/buyer.js";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -12,32 +14,47 @@ import { scanWebsite } from "./scan.js";
 async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { baseline: { type: "string" }, out: { type: "string" }, only: { type: "string" } },
+    options: { html: { type: "string" }, baseline: { type: "string" }, out: { type: "string" }, only: { type: "string" } },
   });
   const [command, target] = positionals;
   const requested = values.only === undefined ? undefined : parseSelection(values.only.split(","));
-  if ((command !== "scan" && command !== "fix" && command !== "retest") ||
-    (command === "retest" ? !values.baseline || values.out || requested : values.baseline !== undefined) || !target || positionals.length !== 2 ||
-    requested === null || (command === "scan" && (values.out || requested))) {
+  const review = command === "retest";
+  if (!["scan", "fix", "retest"].includes(command ?? "") || !target || positionals.length !== 2 ||
+      requested === null || (command !== "fix" && (values.out !== undefined || requested)) ||
+      (review ? !values.baseline : values.baseline !== undefined || values.html !== undefined)) {
     console.error(
-      "Usage: agent-ready scan <https://site>\n       agent-ready retest <https://site> --baseline offers.json\n       agent-ready fix <https://site> [--out dir] [--only llms,webmcp,agent-card,listing]",
+      "Usage: agent-ready scan <https://site>\n       agent-ready retest <https://site> --baseline offers.json [--html page.html]\n       agent-ready fix <https://site> [--out dir] [--only llms,webmcp,agent-card,listing]",
     );
     process.exitCode = 2;
+    return;
+  }
+  if (review && values.baseline) {
+    const file = await stat(values.baseline);
+    if (!file.isFile() || file.size > 256 * 1024) throw new Error("Choose a baseline file under 256 KiB.");
+    const saved: unknown = JSON.parse(await readFile(values.baseline, "utf8"));
+    const url = checkedUrl(target).href;
+    // Use the supplied URL only for resolving the local build's same-origin links.
+    // A saved baseline can never select a network target or file.
+    let commerce;
+    if (values.html !== undefined) {
+      const html = await stat(values.html);
+      if (!html.isFile() || html.size > 512_000) throw new Error("Choose an HTML file up to 512,000 bytes.");
+      commerce = inspectCommerce(await readFile(values.html, "utf8"), url);
+    } else {
+      const scan = await scanWebsite(url, publicFetch);
+      if ("error" in scan) throw new Error(scan.error);
+      if (scan.url !== url) throw new Error("The page redirected. Review the final address before running this check.");
+      commerce = scan.commerce;
+    }
+    const changes = compareOffers(saved, url, commerce);
+    console.log(JSON.stringify({ url, status: changes.length ? "review" : "unchanged", changes }, null, 2));
+    if (changes.length) process.exitCode = 1;
     return;
   }
   const scan = await scanWebsite(target, publicFetch);
   if ("error" in scan) {
     console.error(scan.error);
     process.exitCode = 1;
-    return;
-  }
-  if (command === "retest" && values.baseline) {
-    const file = await stat(values.baseline);
-    if (!file.isFile() || file.size > 256 * 1024) throw new Error("Choose a baseline file under 256 KiB.");
-    const saved: unknown = JSON.parse(await readFile(values.baseline, "utf8"));
-    const changes = compareOffers(saved, scan.url, scan.commerce);
-    console.log(JSON.stringify({ url: scan.url, status: changes.length ? "review" : "unchanged", changes }, null, 2));
-    if (changes.length) process.exitCode = 1;
     return;
   }
   const links = stellarFirmLinks(

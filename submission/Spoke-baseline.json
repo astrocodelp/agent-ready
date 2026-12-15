@@ -1,0 +1,43 @@
+{
+  "budgets": [
+    {
+      "id": "tune-up",
+      "limit": "150",
+      "currency": "AED",
+      "decision": "stop"
+    },
+    {
+      "id": "tune-up",
+      "limit": "200",
+      "currency": "AED",
+      "decision": "review"
+    }
+  ],
+  "format": "agent-ready/offers-v1",
+  "url": "https://agent-ready-phi-one.vercel.app/merchant/",
+  "company": "Spoke Dubai",
+  "offers": [
+    {
+      "id": "tune-up",
+      "name": "Bike tune-up",
+      "description": "Adjust the brakes and gears, lubricate the chain and check tyre pressure.",
+      "currency": "AED",
+      "price": "180.00",
+      "action": "book",
+      "url": "https://agent-ready-phi-one.vercel.app/merchant/#tune-up",
+      "terms": "https://agent-ready-phi-one.vercel.app/merchant/#terms",
+      "termsHash": "f9240ffdf31507d2c4d355db0ea81e0dde29e11077bc0da479b4b74aa484d475"
+    },
+    {
+      "id": "flat-repair",
+      "name": "Flat repair",
+      "description": "Check the tyre for damage, fit your spare inner tube and inflate the tyre.",
+      "currency": "AED",
+      "price": "60.00",
+      "action": "book",
+      "url": "https://agent-ready-phi-one.vercel.app/merchant/#flat-repair",
+      "terms": "https://agent-ready-phi-one.vercel.app/merchant/#terms",
+      "termsHash": "f9240ffdf31507d2c4d355db0ea81e0dde29e11077bc0da479b4b74aa484d475"
+    }
+  ]
+}

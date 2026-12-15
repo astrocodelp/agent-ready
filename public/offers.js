@@ -1,4 +1,4 @@
-import { baseline, compareOffers, matchOffer } from "./buyer.js";
+import { baseline, budgetCase, compareOffers, matchOffer } from "./buyer.js";
 
 const $ = id => document.getElementById(id);
 const show = (parent, tag, text) => {
@@ -90,6 +90,43 @@ export function mountOffers(download) {
   const form = $("offer-form"), fields = form.elements;
   const compare = $("compare"), status = $("comparison"), changes = $("changes");
   let page, approved;
+  const budgets = new Map();
+  function showBudgets() {
+    const queue = $("budget-queue");
+    queue.hidden = budgets.size === 0;
+    $("budgets").replaceChildren();
+    for (const test of budgets.values())
+      show($("budgets"), "li", test.id + " · " + test.currency + " " + test.limit + " · " + test.decision);
+  }
+  $("clear-budgets").addEventListener("click", () => {
+    budgets.clear();
+    showBudgets();
+  });
+  const service = $("service-choice"), budget = $("budget"), outcome = $("budget-result");
+  function resetBudget() {
+    const offer = page.commerce?.offers[Number(service.value)];
+    budget.value = "";
+    budget.placeholder = offer?.price ?? "";
+    $("budget-label").textContent = "Maximum price" + (offer?.currency ? " in " + offer.currency : "");
+    outcome.textContent = "";
+  }
+  service.addEventListener("change", resetBudget);
+  budget.addEventListener("input", () => { outcome.textContent = ""; });
+  $("budget-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const offer = page.commerce.offers[Number(service.value)];
+    if (!offer) return;
+    const test = budgetCase(page.commerce, offer.id, budget.value);
+    if (!test || budgets.size >= 50) {
+      outcome.textContent = !test ? "Enter a valid budget such as 180.00." : "Clear the list to run more than 50 tests.";
+      return;
+    }
+    budgets.set(test.id + ":" + test.limit, test);
+    showBudgets();
+    const match = matchOffer(page.commerce, { service: offer.name, currency: offer.currency, limit: budget.value });
+    outcome.textContent = (match.decision === "review" ? "Ready for review. " : "Buyer stopped. ") + match.reason;
+    outcome.classList.toggle("error", match.decision === "stop");
+  });
   function pricing() {
     const quote = fields.namedItem("action").value === "quote";
     for (const name of ["price", "currency"]) fields.namedItem(name).disabled = quote;
@@ -108,6 +145,12 @@ export function mountOffers(download) {
     try {
       const diff = compareOffers(saved, page.url, page.commerce);
       approved = saved;
+      budgets.clear();
+      for (const test of saved.budgets ?? []) {
+        const current = budgetCase(page.commerce, test.id, test.limit);
+        if (current?.currency === test.currency) budgets.set(current.id + ":" + current.limit, current);
+      }
+      showBudgets();
       status.textContent = diff.length ? "Review these changes before continuing." : "All approved offer fields match this scan.";
       for (const change of diff) show(changes, "li", change);
     } catch (error) {
@@ -131,7 +174,7 @@ export function mountOffers(download) {
     }
   });
   $("approve-offers").addEventListener("click", () => {
-    const saved = baseline(page.url, page.commerce);
+    const saved = baseline(page.url, page.commerce, [...budgets.values()]);
     if (!saved) return;
     approved = saved;
     download("offers.json", JSON.stringify(saved, null, 2), "application/json");
@@ -145,6 +188,8 @@ export function mountOffers(download) {
   return scan => {
     $("commerce").hidden = !("commerce" in scan);
     if (!("commerce" in scan)) return;
+    budgets.clear();
+    showBudgets();
     const same = page?.url === scan.url;
     page = scan;
     if (!same) {
@@ -168,6 +213,13 @@ export function mountOffers(download) {
       if (o.url) show(row, "small", ({ buy: "Checkout", book: "Booking", quote: "Quote" })[o.action] + " · " + o.url);
       for (const issue of o.blockers) show(row, "p", issue).className = "error";
     }
+    service.replaceChildren();
+    offers.forEach((offer, i) => {
+      if (offer.price && offer.action !== "quote" && offer.url) show(service, "option", offer.name).value = String(i);
+    });
+    $("budget-test").hidden = service.options.length === 0;
+    $("budget-test").open = false;
+    resetBudget();
     $("builder").hidden = !report;
     form.reset();
     fields.namedItem("company").value = report?.company ?? "";

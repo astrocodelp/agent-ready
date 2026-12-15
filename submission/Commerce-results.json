@@ -89,7 +89,8 @@
       "test": "New price",
       "expectedChange": true,
       "changes": [
-        "Bike tune-up · price changed from 180.00 to 210.00."
+        "Bike tune-up · price changed from 180.00 to 210.00.",
+        "tune-up · For AED 200, the buyer decision changed from review to stop."
       ],
       "pass": true
     },
@@ -130,7 +131,8 @@
       "test": "Removed service",
       "expectedChange": true,
       "changes": [
-        "Bike tune-up was removed or its identifier changed."
+        "Bike tune-up was removed or its identifier changed.",
+        "tune-up · For AED 200, the buyer decision changed from review to unavailable."
       ],
       "pass": true
     },

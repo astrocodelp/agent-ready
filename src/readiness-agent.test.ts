@@ -340,6 +340,25 @@ describe("hosted scan and handoff", () => {
     return { find, selections };
   }
 
+  it("tests a budget on a scanned service and clears the decision when the buyer selects another offer", async () => {
+    const { inspectCommerce } = await import("./commerce.js");
+    const html = readFileSync(new URL("../public/merchant/index.html", import.meta.url), "utf8");
+    const commerce = inspectCommerce(html, "https://shop.example/merchant/");
+    const { find } = await load([], { commerce });
+    expect(find("#budget-test").hidden).toBe(false);
+    find("#budget").value = "150";
+    find("#budget-form").requestSubmit();
+    expect(find("#budget-result").textContent).toContain("Buyer stopped");
+    find("#budget").value = "200";
+    find("#budget-form").requestSubmit();
+    expect(find("#budget-result").textContent).toContain("Ready for review");
+    const select = find("#service-choice");
+    select.selectedIndex = 1;
+    select.dispatchEvent(new select.ownerDocument.defaultView.Event("change"));
+    expect(find("#budget-result").textContent).toBe("");
+    expect(find("#budget").value).toBe("");
+  });
+
   it("preselects missing files, blocks rejected downloads and retries only the failed file", async () => {
     const { find, selections } = await load([
       stream(file("llms", "# Shop", true), file("webmcp", "rejected code", false)),

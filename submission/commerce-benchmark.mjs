@@ -6,7 +6,7 @@ import { baseline, compareOffers, matchOffer } from "../public/buyer.js";
 const page = "https://example.org/merchant/";
 const html = await readFile(new URL("../public/merchant/index.html", import.meta.url), "utf8");
 const check = source => inspectCommerce(source, page);
-const approved = baseline(page, check(html));
+const approved = baseline(page, check(html), [{ id: "tune-up", limit: "200" }]);
 if (!approved) throw Error("The unmodified shop must be reviewable.");
 const budget = { service: "Bike tune-up", currency: "AED", limit: "200" };
 const raised = html.replace('"180.00"', '"210.00"').replace("AED 180<", "AED 210<");

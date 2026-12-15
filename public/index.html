@@ -164,6 +164,16 @@
           <p id="seller"></p>
           <div id="catalog"></div>
           <p class="hint">We compare the initial HTML with its structured data. Check the destination, final price and terms yourself before you buy.</p>
+          <details id="budget-test" hidden>
+            <summary>Test a customer’s budget</summary>
+            <p>Each test joins your next baseline. Use example budgets only. Review or clear them under “Check for changes” before saving.</p>
+            <form id="budget-form">
+              <label>Published service<select id="service-choice" required></select></label>
+              <label><span id="budget-label">Maximum price</span><input id="budget" inputmode="decimal" required maxlength="16" pattern="[0-9]+([.][0-9]{1,3})?" /></label>
+              <button type="submit" class="primary">Test budget</button>
+            </form>
+            <p id="budget-result" role="status"></p>
+          </details>
           <details id="builder">
             <summary>Build a service offer for your page</summary>
             <p>Create a visible service card and matching JSON-LD. Use approved public facts and links on your site. Your entries stay in this browser.</p>
@@ -185,6 +195,11 @@
           <details id="compare">
             <summary>Check for changes after a release</summary>
             <p>Save an approved copy of these offers. Retest to compare the seller, scope, prices, terms links, on-page terms and destinations. Files stay local.</p>
+            <div id="budget-queue" hidden>
+              <h3>Budget tests to include</h3>
+              <ul id="budgets"></ul>
+              <button id="clear-budgets" type="button">Clear budget tests</button>
+            </div>
             <div class="row">
               <button type="button" id="approve-offers">Approve and save baseline</button>
               <button type="button" id="retest">Retest page</button>

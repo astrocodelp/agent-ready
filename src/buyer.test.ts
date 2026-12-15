@@ -32,6 +32,17 @@ describe("owner evidence", () => {
     expect(compareOffers(saved, url, changed).join(" ")).toContain("On-page terms changed");
   });
 
+  it("reruns both buyer decisions on a new release, and rejects corrupt tests", () => {
+    const snapshot = baseline(url, shop, [{ id: "tune-up", limit: "150" }, { id: "tune-up", limit: "200" }]);
+    expect(snapshot.budgets.map(b => b.decision)).toEqual(["stop", "review"]);
+    expect(compareOffers(snapshot, url, shop)).toEqual([]);
+    const raised = inspectCommerce(html.replaceAll("180", "210"), url);
+    const changes = compareOffers(snapshot, url, raised);
+    expect(changes).toHaveLength(2);
+    expect(changes[1]).toContain("AED 200, the buyer decision changed from review to stop");
+    expect(() => compareOffers({ ...snapshot, budgets: [{ limit: "-1" }] }, url, shop)).toThrow("invalid budget");
+  });
+
   it("rejects malformed, ambiguous or different-page baselines", () => {
     for (const file of [null, {}, 2, "string", { ...saved, offers: [] }, { ...saved, offers: [null] },
       { ...saved, offers: [saved.offers[0], saved.offers[0]] }, { ...saved, url: url + "other" }]) {

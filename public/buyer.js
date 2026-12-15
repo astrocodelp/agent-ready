@@ -34,11 +34,20 @@ export function matchOffer(commerce, request) {
 }
 
 const keys = ["id", "name", "description", "currency", "price", "action", "url", "terms", "termsHash"];
-export function baseline(url, commerce) {
+export function budgetCase(commerce, id, limit) {
+  const offer = commerce?.offers.find(o => o.id === id);
+  if (!offer?.currency || !offer.price || money(limit) === null || !offer.url || offer.action === "quote") return null;
+  const { decision } = matchOffer(commerce, { service: offer.name, currency: offer.currency, limit });
+  return { id, limit, currency: offer.currency, decision };
+}
+export function baseline(url, commerce, budgets = []) {
   if (!commerce?.company || commerce.blockers.length || !commerce.offers.length ||
       commerce.offers.some(o => o.blockers.length || !o.id || !o.url || !o.action || !o.terms) ||
       new Set(commerce.offers.map(o => o.id)).size !== commerce.offers.length) return null;
+  const tests = budgets.map(test => budgetCase(commerce, test.id, test.limit));
+  if (tests.length > 50 || tests.some(test => !test)) return null;
   return {
+    budgets: tests,
     format: "agent-ready/offers-v1", url, company: commerce.company,
     offers: commerce.offers.map(o => Object.fromEntries(keys.map(k => [k, o[k]]))),
   };
@@ -53,6 +62,11 @@ export function compareOffers(saved, url, commerce) {
         (o[k] === null && ["currency", "price", "termsHash"].includes(k)))) ||
       new Set(saved.offers.map(o => o.id)).size !== saved.offers.length)
     throw new Error("Choose a valid Agent Ready baseline for this exact page.");
+  const budgets = saved.budgets === undefined ? [] : saved.budgets;
+  if (!Array.isArray(budgets) || budgets.length > 50 || budgets.some(test => !test ||
+      typeof test.id !== "string" || money(test.limit) === null || !["review", "stop"].includes(test.decision) ||
+      !saved.offers.some(o => o.id === test.id && o.currency === test.currency && /^[A-Z]{3}$/.test(test.currency))))
+    throw new Error("This baseline contains an invalid budget test.");
   if (!commerce) return ["The page could not be checked. Pause for review."];
   const changes = [];
   if (saved.company !== commerce.company) changes.push("Company changed. Confirm the seller.");
@@ -77,5 +91,11 @@ export function compareOffers(saved, url, commerce) {
     }
   }
   for (const o of active.values()) changes.push("New offer · " + o.name + ".");
+  for (const test of budgets) {
+    const current = budgetCase(commerce, test.id, test.limit);
+    const result = current?.currency === test.currency ? current.decision : "unavailable";
+    if (result !== test.decision)
+      changes.push(test.id + " · For " + test.currency + " " + test.limit + ", the buyer decision changed from " + test.decision + " to " + result + ".");
+  }
   return changes;
 }

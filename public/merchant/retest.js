@@ -12,7 +12,7 @@ function render() {
   $("previous").textContent = saved ? format(saved.offers.find(o => o.id === "tune-up").price) : "Pending";
   $("latest").textContent = offer?.price ? format(offer.price) : "Unverified";
   $("test-decision").textContent = stopped ? "Buyer stopped" : "Within budget · Ready for human review";
-  $("difference").textContent = changes.length ? changes.join(" ") + " " + result.reason :
+  $("difference").textContent = changes.length ? changes[0] + " " + result.reason :
     (saved ? "All approved offer fields match. " : "") + result.reason;
   $("save-price").hidden = !!saved;
   $("save-price").disabled = !baseline(url, commerce) || stopped;
@@ -32,7 +32,7 @@ async function inspect(scenario) {
   } finally { $("raise-price").disabled = $("restore-price").disabled = false; }
 }
 $("save-price").addEventListener("click", () => {
-  saved = baseline(page.url, page.commerce);
+  saved = baseline(page.url, page.commerce, [{ id: "tune-up", limit: "200" }]);
   render();
   $("raise-price").focus();
 });
