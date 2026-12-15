@@ -1,8 +1,8 @@
 import { EventEmitter } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
-import { describe, expect, it } from "vitest";
-import { createApp } from "./server.js";
+import { describe, expect, it, vi } from "vitest";
+import { createApp, createLimiter } from "./server.js";
 import { isPublicAddress } from "./fetcher.js";
 import type { FetchResult, Fetcher } from "./fetcher.js";
 import {
@@ -235,6 +235,19 @@ describe("Nexus stream", () => {
   });
 });
 
+describe("limiter", () => {
+  it("keeps an active visitor blocked when the map passes its cap", () => {
+    const allow = createLimiter({ scan: { limit: 2, windowMs: 10 * 60_000 } });
+    const now = 1_000_000;
+    for (let i = 0; i < 50_000; i++) expect(allow("scan", `other-${i}`, now)).toBe(true);
+    expect(allow("scan", "active", now)).toBe(true);
+    expect(allow("scan", "active", now)).toBe(true);
+    // More visitors push the map over its cap, but the active window survives.
+    for (let i = 0; i < 100; i++) expect(allow("scan", `more-${i}`, now)).toBe(true);
+    expect(allow("scan", "active", now)).toBe(false);
+  });
+});
+
 describe("spend guard", () => {
   // A failing Nexus: nothing is cached, so every request counts.
   let calls = 0;
@@ -243,15 +256,16 @@ describe("spend guard", () => {
     return new Response("busy", { status: 503 });
   }) as unknown as typeof fetch;
 
-  async function generate(
+  async function call(
     app: ReturnType<typeof createApp>,
+    payload: string,
     ip: string,
-    only: string[] = ["llms"],
     headers: Record<string, string> = {},
   ) {
-    const request = Readable.from([Buffer.from(JSON.stringify({ url: origin, only }))]) as unknown as IncomingMessage;
+    const request = Readable.from([Buffer.from(payload)]) as unknown as IncomingMessage;
     Object.assign(request, { method: "POST", url: "/api/generate", headers, socket: { remoteAddress: ip } });
     let status = 0;
+    const written: string[] = [];
     const response = Object.assign(new EventEmitter(), {
       headersSent: false,
       writableEnded: false,
@@ -260,14 +274,33 @@ describe("spend guard", () => {
         status = code;
         this.headersSent = true;
       },
-      write() {},
-      end() {
+      write(chunk: string) {
+        written.push(String(chunk));
+      },
+      end(chunk?: string) {
+        if (chunk) written.push(String(chunk));
         this.writableEnded = true;
         this.emit("close");
       },
     }) as unknown as ServerResponse;
     await app(request, response);
-    return status;
+    return { status, written };
+  }
+
+  async function generate(
+    app: ReturnType<typeof createApp>,
+    ip: string,
+    only: string[] = ["llms"],
+    headers: Record<string, string> = {},
+  ) {
+    return (await call(app, JSON.stringify({ url: origin, only }), ip, headers)).status;
+  }
+
+  /** The SSE events a response wrote, in order. */
+  function events(written: readonly string[]) {
+    return written
+      .filter((chunk) => chunk.startsWith("data: "))
+      .map((chunk) => JSON.parse(chunk.slice("data: ".length)) as Record<string, unknown>);
   }
 
   it("caps generations per visitor and for everyone together", async () => {
@@ -301,6 +334,55 @@ describe("spend guard", () => {
     expect(await generate(app, "1")).toBe(200);
     expect(await generate(app, "2")).toBe(200);
     expect(paid).toBe(1);
+  });
+
+  it("replays the full file text from a compacted cache", async () => {
+    let paid = 0;
+    const ok = (async () => {
+      paid++;
+      const sse = [
+        'data: {"choices":[{"delta":{"content":"```markdown\\n# Studio\\n"}}]}',
+        'data: {"choices":[{"delta":{"content":"\\nShop sites.\\n```"}}]}',
+        "data: [DONE]",
+        "",
+      ].join("\n\n");
+      return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+    const app = createApp({
+      fetcher: site({ "/": { body: page } }),
+      nexus: { apiKey: "fw_test", fetch: ok },
+      budget: { hourly: 1, daily: 1 },
+    });
+    const payload = JSON.stringify({ url: origin, only: ["llms"] });
+    expect((await call(app, payload, "1")).status).toBe(200);
+    const replay = await call(app, payload, "2");
+    expect(replay.status).toBe(200);
+    expect(paid).toBe(1);
+    const deltas = events(replay.written).filter((event) => event.type === "delta");
+    expect(deltas).toHaveLength(1);
+    expect(deltas[0]?.text).toContain("# Studio");
+    expect(deltas[0]?.text).toContain("Shop sites.");
+    const file = events(replay.written).find((event) => event.type === "file");
+    expect(file?.content).toContain("# Studio");
+    expect(file?.content).toContain("Shop sites.");
+  });
+
+  it("hides an unexpected error behind a generic message", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const app = createApp({
+        fetcher: site({ "/": { body: page } }),
+        nexus: { apiKey: "fw_test", fetch: nexusFetch },
+      });
+      const result = await call(app, "not json", "5");
+      expect(result.status).toBe(500);
+      expect(JSON.parse(result.written.join(""))).toEqual({
+        error: "Something went wrong. Try again in a moment.",
+      });
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("asks Nexus once for repeated artifact ids", async () => {

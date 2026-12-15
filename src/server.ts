@@ -29,6 +29,14 @@ const STATIC = new Map([
   ["/favicon.svg", "favicon.svg"],
 ]);
 
+/** Drop the oldest entries until the map is back at its cap. */
+function trim<K, V>(map: Map<K, V>, cap: number) {
+  for (const key of map.keys()) {
+    if (map.size <= cap) break;
+    map.delete(key);
+  }
+}
+
 /** A fixed-window limit per client and bucket, in memory. */
 export function createLimiter(rules: Record<string, { limit: number; windowMs: number }>) {
   const hits = new Map<string, { count: number; reset: number }>();
@@ -38,13 +46,36 @@ export function createLimiter(rules: Record<string, { limit: number; windowMs: n
     const key = `${bucket}:${client}`;
     const entry = hits.get(key);
     if (!entry || entry.reset <= now) {
+      // Re-inserting puts the window at the end, so eviction stays oldest-first.
+      hits.delete(key);
       hits.set(key, { count: 1, reset: now + rule.windowMs });
-      if (hits.size > 50_000) hits.clear();
+      if (hits.size > 50_000) {
+        // Over the cap: forget expired windows first, then the oldest entries.
+        for (const [oldKey, old] of hits) {
+          if (old.reset <= now) hits.delete(oldKey);
+        }
+        trim(hits, 50_000);
+      }
       return true;
     }
     entry.count++;
     return entry.count <= rule.limit;
   };
+}
+
+/** Merge consecutive deltas of one artifact so a cached replay stays small. */
+function compact(events: readonly unknown[]): unknown[] {
+  const replay: unknown[] = [];
+  for (const event of events) {
+    const next = event as { type?: string; artifact?: string; text?: string };
+    const last = replay.at(-1) as { type?: string; artifact?: string; text?: string } | undefined;
+    if (next.type === "delta" && last?.type === "delta" && last.artifact === next.artifact) {
+      replay[replay.length - 1] = { ...next, text: `${last.text ?? ""}${next.text ?? ""}` };
+      continue;
+    }
+    replay.push(event);
+  }
+  return replay;
 }
 
 export interface AppOptions {
@@ -102,8 +133,9 @@ export function createApp(options: AppOptions = {}) {
     if (hit && Date.now() - hit.at < 10 * 60_000) return hit.scan;
     const result = await scanWebsite(url, fetcher);
     if ("error" in result) return result;
-    if (cache.size > 500) cache.clear();
+    cache.delete(url);
     cache.set(url, { at: Date.now(), scan: result });
+    trim(cache, 500);
     return result;
   }
 
@@ -260,18 +292,18 @@ export function createApp(options: AppOptions = {}) {
         );
         send({ type: "end", totalMs: Date.now() - started });
         if (!failed && !abort.signal.aborted) {
-          if (generated.size > 200) generated.clear();
-          generated.set(cacheKey, { at: Date.now(), events });
+          generated.delete(cacheKey);
+          generated.set(cacheKey, { at: Date.now(), events: compact(events) });
+          trim(generated, 200);
         }
         response.end();
         return;
       }
       json(response, 404, { error: "Not found." });
     } catch (error) {
+      console.error(error);
       if (!response.headersSent) {
-        json(response, 500, {
-          error: error instanceof Error ? error.message : "Something went wrong.",
-        });
+        json(response, 500, { error: "Something went wrong. Try again in a moment." });
       } else {
         response.end();
       }
