@@ -11,6 +11,12 @@ const request = (text: string) => ({
   jsonrpc: "2.0", id: 1, method: "SendMessage",
   params: { message: { role: "ROLE_USER", messageId: "test", parts: [{ text }] } },
 });
+const configured = (text: string, configuration: unknown) => {
+  const rpc = request(text);
+  return { ...rpc, params: { ...rpc.params, configuration } };
+};
+const textOnly = { acceptedOutputModes: ["text/plain"], returnImmediately: true };
+const connectionTest = "StellarFirm connection test: reply with one short sentence that says hello. No real work is requested.";
 const reply = (text: string, version: string | undefined = "1.0") => planRpc(request(text), version, () => "reply-id");
 describe("free public A2A planner", () => {
   it.each(["catalog", "services", "general"])("returns read-only guidance for %s", (topic) => {
@@ -65,6 +71,85 @@ describe("A2A public page review", () => {
     return { fetcher, call };
   }
 
+  it("discovers a public service, matches its budget and rejects a changed quote even within budget", async () => {
+    const { call, fetcher } = fixture();
+    const shop = "https://shop.example/merchant/";
+    const body = readFileSync(new URL("../public/merchant/index.html", import.meta.url), "utf8");
+    fetcher.mockResolvedValue({ ...ok, body });
+    const data = async (text: string) => {
+      const result = await call(request(text));
+      return result.body.result.message.parts[0].data;
+    };
+    const summary = await data(shop);
+    expect(summary.commerce).toMatchObject({ identifiedSeller: true, routes: 2, offers: 2 });
+    expect(JSON.stringify(summary)).not.toContain("Spoke Dubai");
+    const listing = await data("discover " + shop);
+    expect(listing.seller).toBe("Spoke Dubai");
+    expect(listing.offers.map(o => o.name)).toEqual(["Bike tune-up", "Flat repair"]);
+    expect(listing.offers[0].url).toBeUndefined();
+    const ask = "AED 200 " + shop + " Bike tune-up";
+    const quote = await data("match " + ask);
+    expect(quote).toMatchObject({ decision: "review", offer: {
+      price: "180.00", currency: "AED", url: shop + "#tune-up", terms: shop + "#terms",
+    } });
+    const recheck = "recheck " + quote.fingerprint + " " + ask;
+    expect(await data(recheck)).toEqual(quote);
+    for (const edited of [
+      body.replaceAll("180", "190"),
+      body.replaceAll("lubricate the chain", "inspect the chain"),
+      body.replace("Cancel free", "Cancellation fee applies"),
+      body.replaceAll("/merchant/#terms", "/terms/v2"),
+      body.replaceAll("/merchant/#tune-up", "/book/tune-up"),
+      body.replaceAll("Spoke Dubai", "New Spoke Dubai"),
+    ]) {
+      fetcher.mockResolvedValueOnce({ ...ok, body: edited });
+      const stopped = await data(recheck);
+      expect(stopped).toMatchObject({ decision: "stop", reason: expect.stringContaining("changed") });
+      expect(stopped.offer).toBeUndefined();
+    }
+    for (const ask of ["AED 179.99 " + shop + " Bike tune-up", "EUR 200 " + shop + " Bike tune-up", "AED 100 " + shop + " Bike"]) {
+      const stopped = await data("match " + ask);
+      expect(stopped.decision).toBe("stop");
+      expect(stopped.offer).toBeUndefined();
+    }
+    const text = await call(configured("match " + ask, textOnly));
+    expect(text.body.result.message.parts).toEqual([{ text: expect.stringContaining(quote.fingerprint) }]);
+    expect(fetcher.mock.calls.every(([url]) => url.href === shop)).toBe(true);
+  });
+
+  it("shows our own request-for-quote link without treating it as a purchasable fixed price", async () => {
+    const { call, fetcher } = fixture();
+    fetcher.mockResolvedValue({ ...ok, body: form });
+    const data = (await call(request("discover https://shop.example/"))).body.result.message.parts[0].data;
+    expect(data.offers[0]).toMatchObject({ price: null, action: "quote", quoteUrl: "https://shop.example/#request" });
+    const budget = await call(request("match AED 12000 https://shop.example/ Forward deployed engineering"));
+    expect(budget.body.result.message.parts[0].data.decision).toBe("stop");
+  });
+
+  it("keeps the buyer commands inside the same privacy, validation and quota rules", async () => {
+    const { call, fetcher } = fixture();
+    for (const invalid of ["match AED -1 " + page + " Bike", "match AED 1e5 " + page + " Bike",
+      "discover https://localhost/", "discover " + page + "?t=private", "recheck bad AED 20 " + page + " Bike"]) {
+      expect((await call(request(invalid))).body.error.code).toBe(-32602);
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+    for (const cmd of ["discover " + page, "match AED 20 " + page + " Bike"]) {
+      fetcher.mockResolvedValueOnce({ ...ok, privateResponse: true });
+      expect((await call(request(cmd))).body.error.code).toBe(-32602);
+      fetcher.mockResolvedValueOnce({ ...ok, body: '<meta name="robots" content="noindex">' + html });
+      expect((await call(request(cmd))).body.error.code).toBe(-32602);
+    }
+  });
+
+  it("checks packaged examples with the same parser and never fetches a simulated target", async () => {
+    const { call, fetcher } = fixture();
+    const sample = await call(null, "/api/example");
+    const raised = await call(null, "/api/example?scenario=increase");
+    expect(sample.body.commerce.offers[0]).toMatchObject({ price: "180.00", blockers: [] });
+    expect(raised.body.commerce.offers[0]).toMatchObject({ price: "210.00", blockers: [] });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("advertises both skills and supports anonymous text execution", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
@@ -74,6 +159,70 @@ describe("A2A public page review", () => {
     expect(validateAgentCard(new URL(card.supportedInterfaces[0].url).origin, raw)).toMatchObject({
       valid: true, compatible: true,
     });
+  });
+
+  it("answers only bounded greetings and never fetches a page for a connection test", async () => {
+    const { call, fetcher } = fixture();
+    for (const text of ["hello", connectionTest]) {
+      const { body } = await call(configured(text, textOnly));
+      expect(body.result.message.parts).toEqual([{ text: "Hello from Agent Ready." }]);
+    }
+    expect((await call(request("HELLO"))).body.result.message.parts).toEqual([
+      { data: { name: "Agent Ready", status: "ok" } }, { text: "Hello from Agent Ready." },
+    ]);
+    for (const text of ["hello " + page, "hello, publish my site", connectionTest + " Buy something."]) {
+      expect((await call(configured(text, textOnly))).body).toHaveProperty("error.code", -32602);
+    }
+    const attachment = configured("hello", textOnly);
+    Object.assign(attachment.params.message.parts[0]!, { raw: "YQ==" });
+    expect((await call(attachment)).body).toHaveProperty("error.code", -32602);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("respects text-only clients for both skills and includes each individual check", async () => {
+    const { call, fetcher } = fixture();
+    const plan = await call(configured("services", textOnly));
+    expect(plan.body.result.message.parts).toEqual([{ text: expect.stringContaining("/workshop/?topic=services") }]);
+    expect(fetcher).not.toHaveBeenCalled();
+    fetcher.mockResolvedValueOnce({ ...ok, body: html.replace("<h1>Gifts</h1>", "") });
+    const review = await call(configured(page, textOnly));
+    const parts = review.body.result.message.parts;
+    expect(parts).toEqual([{ text: expect.any(String) }]);
+    expect(parts[0].text.split("\n").filter((line: string) => /^(PASS|FAIL) /.test(line))).toEqual([
+      "PASS Page title", "PASS Page summary", "FAIL Main heading", "PASS Readable text",
+      "PASS Links", "PASS Canonical address", "PASS Structured data",
+    ]);
+    expect(parts[0].text).toContain("Use one H1");
+    expect(parts[0].text).toContain("send the same URL again");
+    expect(parts[0].text).not.toContain("Private fixture text");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("negotiates JSON alone and keeps data first when both formats are accepted", async () => {
+    const { call } = fixture();
+    for (const text of ["hello", "general", page]) {
+      const { body } = await call(configured(text, { acceptedOutputModes: ["application/json"] }));
+      expect(body.result.message.parts).toEqual([{ data: expect.any(Object) }]);
+    }
+    for (const configuration of [{}, { acceptedOutputModes: ["text/plain", "application/json"] }]) {
+      const { body } = await call(configured("catalog", configuration));
+      expect(body.result.message.parts).toEqual([{ data: expect.any(Object) }, { text: expect.any(String) }]);
+    }
+    const mixed = await call(configured(page, { acceptedOutputModes: ["image/png", "text/plain"] }));
+    expect(mixed.body.result.message.parts).toEqual([{ text: expect.any(String) }]);
+  });
+
+  it("declines malformed or unsupported output modes before starting a scan", async () => {
+    const { call, fetcher } = fixture();
+    for (const configuration of [null, [], false, { acceptedOutputModes: "text/plain" },
+      { acceptedOutputModes: [] }, { acceptedOutputModes: ["text/plain", 5] }, { acceptedOutputModes: [""] }]) {
+      expect((await call(configured(page, configuration))).body).toHaveProperty("error.code", -32602);
+    }
+    for (const text of ["hello", "catalog", page]) {
+      const { body } = await call(configured(text, { acceptedOutputModes: ["image/png"] }));
+      expect(body).toHaveProperty("error.code", -32005);
+    }
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("suggests one correction and reviews the changed page afresh without loading linked files", async () => {
@@ -190,6 +339,25 @@ describe("hosted scan and handoff", () => {
     await vi.waitFor(() => expect(find("#report").hidden).toBe(false));
     return { find, selections };
   }
+
+  it("tests a budget on a scanned service and clears the decision when the buyer selects another offer", async () => {
+    const { inspectCommerce } = await import("./commerce.js");
+    const html = readFileSync(new URL("../public/merchant/index.html", import.meta.url), "utf8");
+    const commerce = inspectCommerce(html, "https://shop.example/merchant/");
+    const { find } = await load([], { commerce });
+    expect(find("#budget-test").hidden).toBe(false);
+    find("#budget").value = "150";
+    find("#budget-form").requestSubmit();
+    expect(find("#budget-result").textContent).toContain("Buyer stopped");
+    find("#budget").value = "200";
+    find("#budget-form").requestSubmit();
+    expect(find("#budget-result").textContent).toContain("Ready for review");
+    const select = find("#service-choice");
+    select.selectedIndex = 1;
+    select.dispatchEvent(new select.ownerDocument.defaultView.Event("change"));
+    expect(find("#budget-result").textContent).toBe("");
+    expect(find("#budget").value).toBe("");
+  });
 
   it("preselects missing files, blocks rejected downloads and retries only the failed file", async () => {
     const { find, selections } = await load([

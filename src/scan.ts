@@ -1,3 +1,4 @@
+import { inspectCommerce, type CommerceReport } from "./commerce.js";
 import rehypeParse from "rehype-parse";
 import { unified } from "unified";
 import { checkedUrl, digest, validateAgentCard } from "./core/card.js";
@@ -36,6 +37,7 @@ export interface ScanResult {
   readonly origin: string;
   readonly cacheable: boolean;
   readonly generationBlocked: string | null;
+  readonly commerce: CommerceReport | null;
   readonly evidenceHash: string;
   readonly score: number;
   readonly sections: readonly Section[];
@@ -490,12 +492,14 @@ export async function scanWebsite(
   const generationBlocked = privatePage || report.noindex
     ? "This page sets a privacy, cookie or noindex signal. Use the local workshop to keep its text out of the model."
     : null;
+  const commerce = generationBlocked ? null : inspectCommerce(html, report.url);
   return {
     url: report.url,
     origin,
+    commerce,
     cacheable: inspected.cacheable && !privateSource,
     generationBlocked,
-    evidenceHash: digest({ url: report.url, sections, site, generationBlocked }),
+    evidenceHash: digest({ url: report.url, sections, site, commerce, generationBlocked }),
     score: Math.round(
       sections.reduce((sum, section) => sum + section.score, 0) /
         sections.length,

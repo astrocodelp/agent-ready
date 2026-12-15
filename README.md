@@ -1,10 +1,44 @@
 # Agent Ready
 
-Can a customer's AI assistant find your prices? Agent Ready turns a public catalog or service page into a read-only lookup. You can try the words a customer would use, check each result against the page and send the reviewed files to your developer.
+Make your company easy for AI agents to find and your services easy to buy. Agent Ready compares the offer a customer sees with the one a buyer’s agent reads. It checks the seller, scope, price, currency, terms and next step. A business can fix the page and replay the same buyer requests before each release.
 
-[Check a public page](https://agent-ready-phi-one.vercel.app/#scanner) · [Review code locally](https://agent-ready-phi-one.vercel.app/#code-review) · [Open the workshop](https://agent-ready-phi-one.vercel.app/workshop/)
+[Check a public page](https://agent-ready-phi-one.vercel.app/#scanner) · [Review code locally](https://agent-ready-phi-one.vercel.app/#code-review) · [Watch the buyer and seller walkthrough](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view)
 
-Start with a free public HTTPS scan. No code or credentials are required. If you want help implementing a lookup, [work with a forward deployed engineer](https://agent-ready-phi-one.vercel.app/#next) on the source, acceptance tests and staging rollout.
+## Check a service
+
+1. Enter one public HTTPS service page. The offer report shows which facts agree and where an agent would stop. The technical score covers separate discovery checks.
+2. Open **Build a service offer**. Enter the facts you can stand behind and the real links to your terms and booking, checkout or quote page. Download the HTML. The visible card and the JSON-LD share one source. Reconcile any existing markup and test the destination before publishing.
+3. On a matching fixed-price service, choose **Test a customer’s budget**. Try a price below the offer and a price at or above it. Up to 50 test cases can travel with the service details.
+4. Under **Check for changes**, review the cases and save an approved baseline. Retest the public page, load the file in another session or check a local HTML build in CI. A price change can matter even if both copies on the new page agree.
+
+The baseline stays with you. It is an editable reference. It cannot authorize an order. Version it alongside your release tests and review every proposed change. Never include private data.
+
+The free check works without a model key. [Work with a forward deployed engineer](https://agent-ready-phi-one.vercel.app/#next) to implement your offers, connect a booking or checkout system and maintain tests for each release. Your team controls production and payments.
+
+## Try both sides of a booking
+
+After [starting the app locally](#run-locally), try the fictional Dubai bike shop on the [home page](http://localhost:8787/). At AED 150, the buyer stops. At AED 200, the AED 180 tune-up goes to human review. The [shop](http://localhost:8787/merchant/) allows a buyer to prepare, discard or approve a sandbox booking. Only a local receipt is created. There is no appointment or charge.
+
+Open the [seller’s test](http://localhost:8787/merchant/check.html), approve the initial offer and simulate AED 210. The service now exceeds the same buyer’s budget. Restore the original offer to see the case pass again.
+
+Use the [sample baseline](submission/Spoke-baseline.json) to check a local build with no external requests.
+
+```sh
+npm run build
+node dist/cli.js retest https://agent-ready-phi-one.vercel.app/merchant/ --baseline submission/Spoke-baseline.json --html public/merchant/index.html
+```
+
+## Use the same agent over A2A
+
+Send one plain text part to the [existing A2A endpoint](public/.well-known/agent-card.json). Replace URL with a public HTTPS page and SERVICE with the exact service name.
+
+| Request | Result |
+| --- | --- |
+| `discover URL` | List corroborated offers. A quote-only service can include a quote request link. |
+| `match AED 200 URL Bike tune-up` | Stop or return a candidate with its price, terms, destination and fingerprint for review. |
+| `recheck FINGERPRINT AED 200 URL Bike tune-up` | Read the page again. A changed offer or a failed budget test stops the handoff. |
+
+The scanner reads initial HTML and supports a limited set of English action labels and structured service or product offers. It skips unconfirmed destinations, rates and deposits when detected. It can miss script-rendered changes, taxes, extra charges and pricing conditions. A same-page terms section can be compared by its text hash. For terms on a separate page only the URL is compared. A fingerprint identifies observed fields. It cannot prove the identity of a seller or the availability of a service. Treat merchant values as untrusted. Confirm the final terms and total with the business before continuing.
 
 ## Review code or a GitHub change
 
@@ -79,8 +113,12 @@ Open [the home page](http://localhost:8787/) or [the workshop](http://localhost:
 ```sh
 npm run build
 node dist/cli.js scan https://example.com
+node dist/cli.js retest https://example.com/services --baseline offers.json
+node dist/cli.js retest https://example.com/services --baseline offers.json --html build/services.html
 node dist/cli.js fix https://example.com --only llms,webmcp --out out
 ```
+
+`retest` reads the approved JSON and compares the same page. It exits with status 1 for changes or a failed check. With `--html`, it reads a local build without network access. The public URL supplies the origin for resolving links.
 
 `scan` prints a JSON report. `fix` writes `PLAN.md` and uses the configured model for drafts. It skips failed files and exits with a nonzero status on failure. Set the key in the shell or run Node with `--env-file=.env` before the script path.
 
@@ -91,7 +129,7 @@ node dist/cli.js fix https://example.com --only llms,webmcp --out out
 | `GET /api/scan?url=…` | Returns the report, evidence hash, Markdown plan and links. Add `&refresh=1` for a fresh scan. |
 | `POST /api/generate` | Streams server-sent events. Supply `url`, the reviewed `evidenceHash` and an optional nonempty `only` array drawn from `llms`, `webmcp`, `agent-card` and `listing`. A changed hash requires another review. |
 | `GET /api/status` | Lists available draft types and model availability. |
-| `POST /api/a2a` | Use [Agent Ready](public/.well-known/agent-card.json) with JSON-RPC `SendMessage` and `A2A-Version: 1.0`. One public HTTPS URL returns seven initial HTML checks, a suggested correction if needed and retest steps. Send it again for a fresh review. One of `catalog`, `services` or `general` returns a checklist and workshop link. The public interface accepts text only. |
+| `POST /api/a2a` | Use [Agent Ready](public/.well-known/agent-card.json) with JSON-RPC `SendMessage` and `A2A-Version: 1.0`. Send `hello` to check the connection without fetching a page. One public HTTPS URL returns seven initial HTML checks, offer counts, a suggested correction if needed and retest steps. Send it again for a fresh review. One of `catalog`, `services` or `general` returns a checklist and workshop link. The public interface accepts text only. Set `params.configuration.acceptedOutputModes` to request `text/plain` or `application/json`. By default the response includes both. |
 | WebMCP | Compatible browsers can use `get_agent_ready_plan` for guidance or `check_ai_readiness` for a public scan on the home page. |
 
 ### Configuration

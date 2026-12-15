@@ -1,15 +1,5 @@
-/**
- * Links into StellarFirm. The publisher accepts `origin` as an HTTPS origin
- * or a clean `/.well-known/agent-card.json` address and prefills the domain
- * to verify. Set STELLARFIRM_URL to point at staging.
- */
-
+/** Public destinations. Set STELLARFIRM_URL to point at staging. */
 export const STELLARFIRM_URL = "https://stellarfirm.ai";
-
-const CAMPAIGN = {
-  utm_source: "agent-ready",
-  utm_medium: "tool",
-};
 
 function base(env: NodeJS.ProcessEnv = process.env): string {
   const value = env.STELLARFIRM_URL?.trim();
@@ -18,38 +8,28 @@ function base(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 export interface StellarFirmLinks {
-  /** Verify the domain and list the A2A agent, WebMCP page or tool. */
+  /** Public marketplace entry point for prospective publishers. */
   readonly list: string;
-  /** Bring an agent's instructions and let StellarFirm host it (gets a card). */
+  /** Compatibility alias for the public marketplace. */
   readonly import: string;
-  /** Book StellarFirm to install the files and tools for you. */
+  /** Book a demo with StellarFirm. */
   readonly setup: string;
   /** Browse what is already listed. */
   readonly marketplace: string;
 }
 
+/** Keep the scan arguments for existing callers without forwarding them to StellarFirm. */
 export function stellarFirmLinks(
-  origin: string,
-  agentCardUrl: string | null,
+  _origin: string,
+  _agentCardUrl: string | null,
   env: NodeJS.ProcessEnv = process.env,
 ): StellarFirmLinks {
   const root = base(env);
-  const make = (path: string, extra: Record<string, string> = {}, hash = "") => {
-    const url = new URL(path, root);
-    for (const [key, value] of Object.entries({ ...extra, ...CAMPAIGN })) {
-      url.searchParams.set(key, value);
-    }
-    url.hash = hash;
-    return url.href;
-  };
+  const marketplace = new URL("/marketplace", root).href;
   return {
-    list: make(
-      "/app/public-assistants",
-      { publish: "1", origin: agentCardUrl ?? origin },
-      "external-teams",
-    ),
-    import: make("/app/import"),
-    setup: make("/book-a-demo", { topic: "ai-readiness", site: origin }),
-    marketplace: make("/marketplace"),
+    list: marketplace,
+    import: marketplace,
+    setup: new URL("/book-a-demo", root).href,
+    marketplace,
   };
 }

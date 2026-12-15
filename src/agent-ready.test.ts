@@ -292,22 +292,33 @@ describe("generators", () => {
     expect(template?.notes[0]).toContain("Retried once");
     expect(cardCalls).toBe(2);
     const listing = files.find((file) => file.path === "listing.md");
-    expect(listing?.content).toContain("app/public-assistants?publish=1");
+    const links = stellarFirmLinks(origin, null);
+    expect(listing?.content).toContain(`[StellarFirm Marketplace](${links.marketplace})`);
+    const plan = planMarkdown(scan);
+    expect(plan).toContain(`[Book a StellarFirm demo](${links.setup})`);
+    expect(plan).toContain(`[browse the StellarFirm Marketplace](${links.marketplace})`);
   });
 });
 
 describe("StellarFirm links", () => {
-  it("prefills the publisher with the origin or a valid card", () => {
-    const links = stellarFirmLinks(origin, null, {});
-    const list = new URL(links.list);
-    expect(list.pathname).toBe("/app/public-assistants");
-    expect(list.searchParams.get("publish")).toBe("1");
-    expect(list.searchParams.get("origin")).toBe(origin);
-    expect(list.searchParams.get("utm_source")).toBe("agent-ready");
-    expect(list.hash).toBe("#external-teams");
-    const card = `${origin}/.well-known/agent-card.json`;
-    expect(new URL(stellarFirmLinks(origin, card, {}).list).searchParams.get("origin")).toBe(card);
-    expect(stellarFirmLinks(origin, null, { STELLARFIRM_URL: "https://staging.example" }).list).toMatch(/^https:\/\/staging\.example\//);
+  it("uses public destinations without forwarding the scanned site or agent card", () => {
+    const marketplace = "https://stellarfirm.ai/marketplace";
+    for (const cardUrl of [null, `${origin}/.well-known/agent-card.json`]) {
+      expect(stellarFirmLinks(origin, cardUrl, {})).toEqual({
+        list: marketplace,
+        import: marketplace,
+        marketplace,
+        setup: "https://stellarfirm.ai/book-a-demo",
+      });
+    }
+  });
+
+  it("keeps the public paths on staging and ignores an override with a private path", () => {
+    const staging = stellarFirmLinks(origin, null, { STELLARFIRM_URL: "https://staging.example" });
+    expect(staging.list).toBe("https://staging.example/marketplace");
+    expect(staging.setup).toBe("https://staging.example/book-a-demo");
+    const invalid = stellarFirmLinks(origin, null, { STELLARFIRM_URL: "https://staging.example/app" });
+    expect(invalid).toEqual(stellarFirmLinks(origin, null, {}));
   });
 });
 

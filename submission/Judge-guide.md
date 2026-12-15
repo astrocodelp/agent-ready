@@ -1,36 +1,38 @@
 # Try Agent Ready
 
-[Check a public page](https://agent-ready-phi-one.vercel.app/) · [Open the gift shop](https://agent-ready-phi-one.vercel.app/workshop/?topic=catalog) · [Watch the 100-second walkthrough](https://github.com/astrocodelp/agent-ready/raw/main/submission/Agent-Ready-Demo.mp4)
+[Website](https://agent-ready-phi-one.vercel.app/) · [90-second walkthrough](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view) · [Test evidence](Commerce-results.json)
 
-Use a current desktop browser. No sign-in, API key, installation or payment is required for these checks. Examples use fictional businesses. Keep any real customer data private.
+Agent Ready checks whether a buyer’s agent can find the right service and reach the correct next step. Spoke Dubai is a fictional repair shop. No customer data, card, sign-in or model key is needed for the sandbox.
 
-## Find two prices in about two minutes
+## As a buyer
 
-1. Open the gift shop. Leave the search as **date gift boxes**. Select **Run agent**.
-2. Check both results against the source. The Medjool box holds 12 dates at AED 65. The Khalas box holds 24 at AED 90.
-3. Open **Search results and evidence** and **How the agent checked its work**. A literal search found zero matches. One retry checked common word forms and found both boxes. The logs show the selected tool and tests.
-4. Try **pistachio**. Expect zero matches. Try the changed-card example. A mismatch removes the optional agent reference while the catalog still works.
-5. Review the drafts and approve one sample export. The ZIP includes source evidence and the test receipt. A new search requires another review. The live site stays unchanged.
-6. In the [repair example](https://agent-ready-phi-one.vercel.app/workshop/?topic=services), check that wheel repair keeps “Price on request”. No booking or order should be possible.
+1. On the home page enter **150** in the sample buyer’s budget. Choose **Check offer**. The tune-up costs AED 180, so the agent stops. The AED 60 flat repair is a different service.
+2. Enter **200** and repeat. Choose **Review sandbox booking**. The shop offers two repairs. The requested tune-up is selected.
+3. Select **Prepare booking**. Check the price, service scope and terms. You can discard the preview. Only **Approve sandbox booking** produces a receipt, with **AED 0 charged**. No real appointment is made.
 
-## Inspect a public page and a code change
+## As the seller
 
-Enter `https://agent-ready-phi-one.vercel.app/workshop/` in the website check. Review the scan evidence. This hosted scan reads page content and discovery files. The [same agent’s A2A interface](https://agent-ready-phi-one.vercel.app/.well-known/agent-card.json) accepts a single public HTTPS URL for a narrower initial HTML check. Neither mode proves that an external agent can complete a transaction.
+1. Open **Test a price change** on the home page. Approve the AED 180 baseline for a buyer with an AED 200 limit.
+2. Choose **Test AED 210**. The example changes both the visible and machine-readable prices. They still agree, but a saved buyer test now stops.
+3. Choose **Restore AED 180**. The service fits the buyer’s budget again.
 
-Open **Review code or a GitHub link**. Choose **Paste** and use this synthetic, unapplied PostgreSQL migration.
+## On a company website
 
-```sql
-CREATE INDEX products_sku_idx ON products (sku);
+Enter a permitted public HTTPS service page. Inspect the seller, visible service, fixed price or quote, terms and action link. Expand **Build a service offer** for owner-reviewed HTML and JSON-LD. On a matching fixed-price offer, test a budget and save the approved file. **Retest page** compares a fresh scan. The scanner never follows the booking link, executes merchant scripts or places orders. Test the final price and destination separately.
+
+## Reproduce the results
+
+Use the [repository instructions](../README.md) to start the build locally. Open the [buyer](http://localhost:8787/) and [seller](http://localhost:8787/merchant/check.html) views if the public release is unavailable. On the slide labelled 04, select the image to watch the walkthrough on Google Drive.
+
+```sh
+npm ci
+npm run build
+npm test
+node dist/cli.js retest https://agent-ready-phi-one.vercel.app/merchant/ --baseline submission/Spoke-baseline.json --html public/merchant/index.html
+node submission/commerce-benchmark.mjs
+node submission/benchmark.mjs
 ```
 
-Confirm permission and choose **Review locally**. Inspect the proposed guard and download the patch and pull request draft. Confirm the existing index definition manually before relying on a name check. No code runs and no database, branch or pull request changes. Try a multi-statement migration to see why it goes to manual review.
+The [saved offer](Spoke-baseline.json) contains AED 150 and AED 200 budget tests. The command above uses the local HTML without contacting the public website.
 
-Alternatively use **GitHub** and enter [this public file](https://github.com/astrocodelp/agent-ready/blob/main/public/index.html). Only the explicit GitHub action contacts GitHub. For a local file the code stays in the browser. The public A2A route accepts no private attachments.
-
-## Interpretation and limits
-
-- The [nine checks](Benchmark-results.json) cover two fictional pages. Six passed with literal search and all nine after a retry. The changed card is a separate control. Run `npm ci` and `node submission/benchmark.mjs` to reproduce locally. Timing varies by machine.
-- The workshop uses a local rule-based planner. Prepared HTML needs one business heading and at most 30 product or service articles. Matching handles a limited set of English word forms.
-- Local search and code review do not use a paid model. Optional hosted drafting sends selected public data to an external model. Leave that step off for this walkthrough.
-- Code suggestions cover a small set of explicit patterns. A developer must review the source and verify the change on staging. Private marketplace delivery, paid checkout and automated installation are unavailable.
-- The workshop log, evidence and ZIP receipt are available within the example. There is no separate judge login. For a network error, retry the workshop sample or use the recording.
+The [commerce tests](commerce-benchmark.mjs) cover 12 decisions and eight comparisons on one fictional site. The separate [lookup benchmark](Benchmark-results.json) covers nine questions on two fictional pages. These checks do not establish customer demand, conversion or reliability on other websites. The optional hosted drafting path can use a paid model and is unnecessary for the demo.

@@ -1,83 +1,83 @@
-# Agent Ready • Founder recording script
+# Agent Ready founder pitch
 
-Aim for 5 minutes 33 seconds. This leaves 27 seconds for transitions inside the six-minute limit. Rehearse with your webcam visible throughout, record clear English audio and use a 16∶9 display at 1080p. Confirm the founder name and role before recording.
+Aim for 5 minutes 21 seconds, including the 90-second demonstration. The slide narration takes 3 minutes 51 seconds, leaving 9 seconds for transitions within four minutes. Keep your face visible throughout and explain the demonstration as it plays.
 
-Open the PowerPoint in slideshow mode. On the slide labeled 04, click the embedded recording once. The clip has captions and no audio. Speak over it for 100 seconds. Keep your camera at the lower right, away from the product. If the player cannot play embedded media, use the matching MP4 at the same cue. Skip the marketing outro.
+Use the slide labels below. The cover and invitation have no numbers. Check the recording instructions with the organiser before using an avatar.
 
-Replace the validation plan only after collecting real results. Update the numbers on the slide and in this script together.
+## 0:00–0:12  Agent Ready
 
-## 0:00–0:12 • Agent Ready
+I’m Vasileios Drosatos. If a buyer asks an AI agent to book a bike tune-up, can it find your business and stay within budget?
 
-A hotel buyer asks an AI assistant for date gift boxes. Will it find both prices, and can the shop prove they’re right?
+## 0:12–0:30  01  Business concept
 
-## 0:12–0:31 • Business concept
+Agent Ready checks one public page for free. We compare what the customer sees with the offer an agent can read. A business can fix the page itself or hire us to connect its booking system and test future changes.
 
-Agent Ready starts with one public website address. A merchant gets a free check and can inspect code locally. They can test a lookup themselves, or hire an engineer to build it into their site and keep it working.
+## 0:30–0:50  02  Problem and evidence
 
-## 0:31–0:51 • Problem and evidence
+Imagine an agent quoting sixty dirhams for a tune-up. That’s actually the price of a flat repair. In Ora’s research, pricing accuracy averaged sixty percent when answers used only the business’s own pages, compared with thirty-seven percent for other answers.
 
-A price is only useful if it belongs to the right product and pack size. In Ora’s study, pricing answers based entirely on the business’s pages scored sixty percent for accuracy, compared with thirty-seven percent for other answers. That’s why we check the source.
+## 0:50–1:07  03  Customer and market
 
-## 0:51–1:09 • Customer and market
+We’ll start with UAE service companies and agencies that update offers frequently. One Dubai district reported over two hundred and ninety e-commerce firms. We still need to learn how many sell bookable services and would pay us.
 
-We’ll start with Dubai commerce teams that change their catalogs often. One local business district reported over two hundred and ninety e-commerce firms. We need to learn how many would buy. Two fully booked engineers could serve six clients.
+## 1:07–2:37  04  Product demonstration
 
-## 1:09–2:49 • Product demonstration
+Use the presenter copy in Drive to play the embedded video on the fifth slide in Slide Show mode. The repository copy links to the [public recording](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view). These cues show elapsed time in the clip.
 
-A Dubai hotel buyer wants date gift boxes. Can an AI assistant find the right prices on a shop’s website?
+**0:00**  I need a bike tune-up in Dubai. My budget is a hundred and fifty dirhams.
 
-Let’s try a fictional shop called Palm and Dune. Agent Ready reads a copy of the page, picks a catalog search, and checks that the tool rejects orders.
+**0:07**  Spoke Dubai, our fictional shop, charges a hundred and eighty. The agent stops. At two hundred, I can review the booking.
 
-Here are two options. Twelve Medjool dates cost sixty-five dirhams. Twenty-four Khalas dates cost ninety. Both answers point back to the shop’s page.
+**0:20**  Here’s Spoke Dubai. The agent picked the tune-up, even though the flat repair costs less. Let’s prepare the booking.
 
-Watch what changed. The exact phrase missed both boxes. The agent tried common word forms once. Now both offers appear, and the original product names still work.
+**0:29**  Before I approve, I can see exactly what’s included. The shop covers labour for one bike. I have to supply any parts.
 
-What about pistachio? The shop doesn’t list it. The search comes back empty.
+**0:40**  Now I’ll approve. The sandbox gives me a receipt. It charges nothing and makes no real appointment.
 
-Here’s a second check. The owner has a trusted fingerprint for an Agent Card. When I change the card, the link drops out. The catalog still works.
+**0:50**  Now I’m the shop owner. This is the same service at a hundred and eighty dirhams. It fits that customer’s budget.
 
-The owner can open the evidence file and trace each answer back to the product that supplied it.
+**1:00**  I’ll save a copy of the offer I’ve checked. Watch what happens after a price change.
 
-I’ve checked the drafts. I’ll approve this export. If I change the search, I’ll have to review it again.
+**1:07**  At two hundred and ten dirhams, the website and its structured data agree. The saved copy shows what changed, and the new price exceeds the buyer’s limit.
 
-The download includes the files and a test receipt. A developer can try them on a staging site. The live shop stays untouched.
+**1:21**  I’ll restore the original price. The saved offer matches again, and the buyer can review the booking.
 
-## 2:49–3:10 • Architecture and control
+## 2:37–2:59  05  Architecture and control
 
-The hosted scanner checks public information. In the workshop, a local rule chooses one read-only tool and tests it on approved HTML. It gets one retry. A failed retest blocks export. Code review can stay in the browser, and private transfers are disabled by default.
+Another agent can submit a request through our Agent-to-Agent interface. Our rules compare the public offer with the buyer’s budget. If the currency differs or the price needs a quote, the agent stops. Only a person can approve the sandbox booking. The scanner never books or pays.
 
-## 3:10–3:30 • Measured performance
+## 2:59–3:19  06  Measured performance
 
-On two fictional pages, literal matching passed six of nine checks. The retry recovered all three missed searches. Both absent items stayed absent. Preparing a kit took about a millisecond locally. That excludes the owner’s time, which we still need to measure.
+On one fictional site, all twelve buyer requests led to the expected decision. The agent stopped eight and passed four for human review. It caught all six changes, including a price increase that a check of the new page alone would miss.
 
-## 3:30–3:49 • Customer validation
+## 3:19–3:38  07  Customer validation
 
-We have no merchant results yet. We’ll ask five merchants for ten real questions each. Owners will score answers without knowing which version they saw. We’ll compare errors and review time, then ask for a paid installation.
+Merchant results are still pending. We’ll ask five businesses for ten customer questions each. They’ll score the original and corrected versions without knowing which is which. We’ll also record review time and ask for a paid commitment.
 
-## 3:49–4:07 • Alternatives
+## 3:38–3:57  08  Alternatives
 
-A developer can test a page manually. Ora can test a customer journey. Our starting point is narrower. We connect a failed question to the exact source, propose a change and give the developer the test to run again.
+A team can run tests in-house or use a platform like Ora. We propose fixing the booking path and turning each failure into a repeatable test. Over time, the merchant builds a record of what broke and how to catch it.
 
-## 4:07–4:31 • Service economics
+## 3:57–4:21  09  Service economics
 
-Our proposed forward deployed engineering service costs twelve thousand dirhams per month for forty hours. One engineer needs three clients to cover delivery and overhead. Our first-year scenario leaves forty-seven thousand dirhams. It assumes zero sales from the proposed twenty-nine dollar StellarFirm review.
+Our proposed engineering service costs twelve thousand dirhams per month for forty hours. We need three clients to cover one engineer and overhead. At our planned volume, a ten percent fee cut would turn a forty-seven thousand dirham annual surplus into a loss. The marketplace review is separate.
 
-## 4:31–4:48 • Acquisition
+## 4:21–4:38  10  Acquisition
 
-We’ll ask agencies to bring one page and one buyer question to a live review. Our annual acquisition budget is thirty-six thousand dirhams. The plan needs seven new clients, with one leaving, to end the year at six.
+We’ll invite agencies to bring one service page to a free review, then offer to fix the first failure. Our annual outreach budget is thirty-six thousand dirhams. We’re targeting seven wins and allowing for one departure.
 
-## 4:48–5:05 • Milestones
+## 4:38–4:55  11  Milestones
 
-First, test real catalogs. Then get a merchant’s developer to accept a change on staging. We’ll add the second engineer when a fourth client commits and we can fund the extra capacity.
+First, we need better results on real sites and a paying customer. We’ll add a second engineer only when a fourth client commits and cash allows. Our twelve-month goal is six retained clients.
 
-## 5:05–5:21 • Team
+## 4:55–5:11  12  Team
 
-I’m Vasileios Drosatos. I lead product engineering and will work directly with the first merchants. Their teams decide which facts are correct and which changes are ready to ship.
+I built Agent Ready so owners can see when a change might cost them a booking. I’ll lead the first installations and recruit local agencies to help test real customer requests.
 
-## 5:21–5:33 • Invitation
+## 5:11–5:21  Invitation
 
-Bring one public page and a question your customers actually ask. We’ll show where the answer comes from and what to test next.
+Bring one public service page and a real customer request. Let’s find out exactly where a buyer’s agent would stop.
 
-## Final check
+## Recording check
 
-Watch the entire recording back. Check the prices, the no-match result and the export approval remain legible. Confirm your face stays visible even during playback. Use an unlisted link supported by the portal and test it from a signed-out window before submission.
+Keep the full pitch within six minutes. Check the booking price and the warning after the price change are legible, with your face visible during the demonstration. Test the unlisted video and product links while signed out before submitting.

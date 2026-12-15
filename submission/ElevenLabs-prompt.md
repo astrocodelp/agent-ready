@@ -1,27 +1,22 @@
-# Agent Ready • Two-minute product video
+# Agent Ready product video
 
-## Creative brief to paste into your video project
+## Creative brief
 
-> Make a 1 minute 57 second English product walkthrough using my authorized avatar, voice and the supplied Agent Ready screen recording. Speak as the founder showing one hotel buyer’s search. Use a warm, matter-of-fact voice at about 125 words per minute. Read the supplied narration exactly. Keep the first 100 seconds of the real screen recording in order, at full size, with its original captions. Place my avatar in the lower right, no larger than 240 by 240 pixels at 1920 by 1080, starting at x 1640, y 820. Keep prices and evidence readable. Pause briefly on the empty result and on the export decision. For the last 17 seconds, show my avatar beside the public scan form and the address agent-ready-phi-one.vercel.app. End on “Check a public page for free”. Use no music, added interface, invented reviews or sales claims. Keep the final export under two minutes.
+> Create a 1 minute 57 second English product walkthrough using my authorized Vasilis headshot avatar and custom voice. Read the supplied narration in a natural founder’s voice. Show the real screen recording in order for the first 90 seconds. Keep the buyer’s budget, booking details, receipt and change warning legible. Place my avatar beside the recording or in unused space. Keep the original screen proportions. During the final 27 seconds, show the founder beside the Agent Ready website, with the public service field empty. End with “Check your service page for free”. Use no background music, customer names, invented reviews, simulated revenue or promises about real transactions.
 
-## Recording assets
-
-- Use [the silent 100-second walkthrough](Agent-Ready-Demo.mp4) for screen footage. Use [the narration](ElevenLabs-narration.txt) as voice input. Only the narration belongs in a text-to-speech field.
-- For the final shot, capture [the public page form](https://agent-ready-phi-one.vercel.app/#scanner) with an empty input. Never show a customer’s private code.
-- If the editor separates voice generation from avatar animation, generate the audio in sections, then align it with the footage in your video editor. Use the timing below to add pauses or regenerate a phrase. Avoid stretching the recording.
-- Read “AED” as “dirhams”. Pronounce Medjool as “meh-JOOL” and Khalas as “kha-LAAS”.
+Use [the 90-second walkthrough](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view) for screen footage and [the narration](ElevenLabs-narration.txt) for voice. Use the [public home page](https://agent-ready-phi-one.vercel.app/) for the closing shot. Review the render before sharing. Only the narration belongs in the voice field.
 
 | Seconds | Voice cue | Screen |
 | --- | --- | --- |
-| 0–10 | A Dubai hotel buyer | Buyer’s search |
-| 10–22 | Let’s try | Run and scope checks |
-| 22–32 | Here are two options | Two prices and pack sizes |
-| 32–44 | Watch what changed | Search results before and after |
-| 44–52 | What about pistachio | No match |
-| 52–66 | Here’s a second check | Trusted card, then changed card |
-| 66–77 | The owner can open | Evidence and source fields |
-| 77–88 | I’ve checked | Review and approve |
-| 88–100 | The download includes | ZIP and test receipt |
-| 100–117 | Start with a free check | Public form and invitation |
+| 0–7 | I need a bike tune-up | Try AED 150 |
+| 7–20 | Spoke Dubai | Stop at AED 150, try AED 200 |
+| 20–29 | The cheaper offer | Compare two services |
+| 29–40 | Before I approve | Scope and terms |
+| 40–50 | I’ll approve | Local receipt, AED 0 charged |
+| 50–60 | Now I’m the shop owner | Seller view |
+| 60–67 | I’ll save the offer | Approve the baseline |
+| 67–81 | The new price | AED 210 triggers a stop |
+| 81–90 | I’ll restore | AED 180 passes again |
+| 90–117 | That’s Agent Ready | Free check and engineering invitation |
 
-The avatar cut is for product marketing. For the official pitch, use your real webcam throughout, speak over the first 100 seconds of footage and continue to the technical slide. Skip the marketing outro. Follow the [recording script](Pitch-script.md).
+This brief is for a product video. The separate [founder pitch](Pitch-script.md) includes the slide deck and an explanation of the same demo. Confirm the organiser’s recording requirements before using a synthetic presenter for that pitch.
