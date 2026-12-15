@@ -15,7 +15,12 @@
 - [Scan API](/api/scan?url=https://example.com) returns a JSON report and implementation plan. The scanner reads public source files. It does not execute tools or verify live Agent Card endpoints.
 - The home page offers check_ai_readiness to compatible WebMCP clients.
 
+## Code review
+
+- [Review a file or public GitHub change](/#code-review) in the browser. Confirm permission first. A local file never goes to the seller. A public GitHub import contacts GitHub directly.
+- Inspect the suggested changes and download a patch and pull request draft when available. No database or repository is modified.
+
 ## Agent guidance
 
-- [Agent Card](/.well-known/agent-card.json) describes the read-only planner. Send catalog, services or general for a checklist and matching workshop link.
+- [Agent Card](/.well-known/agent-card.json) describes the existing A2A 1.0 service. Send one public HTTPS page URL for initial HTML evidence, one recommended correction when needed and retest instructions. Send catalog, services or general for a checklist and matching workshop link. Keep code, credentials and private URLs out of this public service.
 - The home page offers get_agent_ready_plan through WebMCP. The planner provides guidance only.

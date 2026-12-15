@@ -1,4 +1,8 @@
-/** A2A v1.0: stateless read-only guidance; no model, URL fetch, actions or persistence. */
+import { checkedUrl } from "./core/card.js";
+import { inspectWebsite, WebsiteError } from "./core/website.js";
+import type { Fetcher } from "./fetcher.js";
+import { GITHUB_GRANT, reviewAttachments } from "./attachment-review.js";
+
 type Id = string | number | null;
 const object = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -27,7 +31,21 @@ const guides = {
 export const a2aError = (id: Id, code: number, message: string) =>
   ({ jsonrpc: "2.0", id, error: { code, message } });
 
-export function planRpc(input: unknown, version: string | string[] | undefined, newId: () => string) {
+function answer(id: Id, messageId: string, data: object, text: string) {
+  // The browser planner reads the structured part at index 0.
+  return {
+    jsonrpc: "2.0", id,
+    result: { message: { role: "ROLE_AGENT", messageId, parts: [{ data }, { text }] } },
+  };
+}
+
+/** Parse before fetching so the server can debit the same scan quota as the web app. */
+export function planRpc(
+  input: unknown,
+  version: string | string[] | undefined,
+  newId: () => string,
+  verifiedMessageId?: string,
+) {
   const request = object(input);
   const id = request?.id;
   if (!request || request.jsonrpc !== "2.0" || !(typeof id === "string" || typeof id === "number" || id === null))
@@ -37,22 +55,89 @@ export function planRpc(input: unknown, version: string | string[] | undefined, 
   const params = object(request.params);
   const message = object(params?.message);
   const parts = message?.parts;
+  const invalid = () => a2aError(id, -32602, "Send one public HTTPS page URL or the word catalog, services or general as a single text part.");
+  if (message?.role !== "ROLE_USER" || typeof message.messageId !== "string" || !message.messageId.trim()) return invalid();
+  // This identifier comes only from the verified gateway receipt. Never take it from JSON metadata.
+  if (verifiedMessageId !== undefined) {
+    if (verifiedMessageId !== message.messageId) return a2aError(id, -32602, "The release does not match this message.");
+    const report = reviewAttachments(parts, message.metadata);
+    if (!report) return a2aError(id, -32602, "Review declined. Supply up to three approved UTF-8 code files without secrets, each at most 64 KiB. Shorten large excerpts.");
+    const response = answer(id, newId(), report.data, report.text);
+    return Buffer.byteLength(JSON.stringify(response)) > 64 * 1024
+      ? a2aError(id, -32602, "The full patch exceeds the response limit. Use a smaller excerpt.")
+      : response;
+  }
+  if (GITHUB_GRANT in (object(message.metadata) ?? {}) ||
+      (Array.isArray(parts) && parts.some(item => "raw" in (object(item) ?? {})))) {
+    return a2aError(id, -32602, "Private reviews require a verified NDA release. Do not send files through an anonymous request.");
+  }
   const part = Array.isArray(parts) && parts.length === 1 ? object(parts[0]) : null;
-  const text = part && !("data" in part || "file" in part || "raw" in part || "url" in part) ? part.text : undefined;
-  if (message?.role !== "ROLE_USER" || typeof message.messageId !== "string" || !message.messageId.trim() || typeof text !== "string" || text.length > 40)
-    return a2aError(id, -32602, "Send catalog, services, or general as a single text part.");
-  const topic = text.trim().toLowerCase();
-  if (topic !== "catalog" && topic !== "services" && topic !== "general")
-    return a2aError(id, -32602, "Choose catalog, services, or general.");
-  return {
-    jsonrpc: "2.0", id,
-    result: { message: { role: "ROLE_AGENT", messageId: newId(), parts: [{ data: {
-      topic,
-      ...guides[topic],
-      webMcp: "Register the owner-approved lookup on a supported browser and keep the ordinary website usable without it.",
-      a2a: "Publish or link a card only after the owner has confirmed a real agent and verified the advertised interface. Otherwise omit A2A.",
-      workshop: `https://agent-ready-phi-one.vercel.app/workshop/?topic=${topic}`,
-      scope: "Guidance only. No live scan, write, purchase or publication.",
-    } }] } },
+  if (typeof part?.text !== "string" || part.text.length > 1024 ||
+      Object.keys(part).some(key => !["text", "mediaType", "metadata"].includes(key)) ||
+      (part.mediaType !== undefined && part.mediaType !== "text/plain")) return invalid();
+  const value = part.text.trim();
+  const topic = value.toLowerCase();
+  if (topic !== "catalog" && topic !== "services" && topic !== "general") {
+    try {
+      return { id, scanUrl: checkedUrl(value).href };
+    } catch {
+      return invalid();
+    }
+  }
+  const guide = {
+    topic,
+    ...guides[topic],
+    webMcp: "Register the owner-approved lookup on a supported browser and keep the ordinary website usable without it.",
+    a2a: "Publish or link a card only after the owner has confirmed a real agent and verified the advertised interface. Otherwise omit A2A.",
+    workshop: `https://agent-ready-phi-one.vercel.app/workshop/?topic=${topic}`,
+    scope: "Guidance only. No live scan, write, purchase or publication.",
   };
+  return answer(id, newId(), guide, [
+    guide.firstTool, guide.prepare, guide.verify, guide.nextStep,
+    guide.webMcp, guide.a2a, guide.workshop, guide.scope,
+  ].join("\n"));
+}
+
+/** Review the initial HTML only. Do not fetch attachments, scripts or discovery files. */
+export async function reviewPageRpc(
+  { id, scanUrl }: { id: Id; scanUrl: string },
+  fetcher: Fetcher,
+  newId: () => string,
+) {
+  const publicOnly = "Use an owner-approved public HTML page without privacy, cookie or noindex signals.";
+  const result = await inspectWebsite(scanUrl, async (url, kind) => {
+    if (kind !== "html") return { body: "" };
+    // Apply this restriction on every redirect as well as the initial URL.
+    const leaf = decodeURIComponent(url.pathname.split("/").at(-1) ?? "");
+    if (/\.[a-z0-9]{1,12}$/iu.test(leaf) && !/\.(?:html?|xhtml|php|aspx?|jsp)$/iu.test(leaf))
+      throw new WebsiteError("Send a public HTML page address. This scan does not review code files.");
+    const page = await fetcher(url, { accept: "text/html" });
+    if (page.privateResponse) throw new WebsiteError(publicOnly);
+    if (page.redirect) return { redirect: page.redirect };
+    if (page.status !== 200 || !/^text\/html(?:\s*;|$)/iu.test(page.contentType))
+      throw new WebsiteError("The address did not return a public HTML page.");
+    return { body: page.body };
+  });
+  if (!result.report) return a2aError(id, -32602, result.error ?? "The public page could not be read.");
+  const { report } = result;
+  if (report.noindex) return a2aError(id, -32602, publicOnly);
+
+  const checks = [...report.checks, {
+    label: "Structured data", pass: report.structured,
+    detail: "Add JSON-LD for the page using only facts the owner has verified in the visible content.",
+  }];
+  const failed = checks.find(check => !check.pass);
+  // Never echo page-supplied strings such as titles, descriptions or canonical links.
+  const evidence = checks.map(({ label, pass }) => ({ label, pass }));
+  const passed = evidence.filter(check => check.pass).length;
+  const reason = failed
+    ? `${passed} of ${checks.length} static checks passed. The first failed check was ${failed.label}.`
+    : `All ${checks.length} static checks passed on the initial HTML. No correction surfaced in these checks.`;
+  const correction = failed ? failed.detail || "Set the canonical link to the preferred public page address." : null;
+  const retest = failed
+    ? `After the owner applies the change, send the same URL again. Confirm that “${failed.label}” passes and check for regressions.`
+    : "After the next release, send the same URL again and compare the results. Test a real buyer question separately.";
+  const scope = "This review covers only the initial HTML. It cannot verify assistant answers, live tools or transactions. No changes were made.";
+  return answer(id, newId(), { url: report.url, evidence, reason, correction, retest, scope },
+    [reason, correction, retest, scope].filter(Boolean).join("\n"));
 }

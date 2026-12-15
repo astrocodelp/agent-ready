@@ -2,7 +2,25 @@
 
 Can a customer's AI assistant find your prices? Agent Ready turns a public catalog or service page into a read-only lookup. You can try the words a customer would use, check each result against the page and send the reviewed files to your developer.
 
-[Open the workshop](https://agent-ready-phi-one.vercel.app/workshop/) · [Check a public page](https://agent-ready-phi-one.vercel.app/#scanner)
+[Check a public page](https://agent-ready-phi-one.vercel.app/#scanner) · [Review code locally](https://agent-ready-phi-one.vercel.app/#code-review) · [Open the workshop](https://agent-ready-phi-one.vercel.app/workshop/)
+
+Start with a free public HTTPS scan. No code or credentials are required. If you want help implementing a lookup, [work with a forward deployed engineer](https://agent-ready-phi-one.vercel.app/#next) on the source, acceptance tests and staging rollout.
+
+## Review code or a GitHub change
+
+Open **Review code or a GitHub link**. Paste an authorized excerpt, select one UTF-8 file up to 64 KiB, or supply a public GitHub file or pull request link. Remove personal data and secrets first. Confirm permission and run the review. A GitHub request goes directly from the browser to the GitHub API without account credentials. For a private repository, review a local file instead.
+
+The local checker uses static rules. It never executes the source or includes it in a website scan, model prompt or handoff. It can flag structured data issues, web tool declarations and SQL changes. It accepts common code formats including JS, TS, Python, Go, Rust and Java. Language-specific coverage varies. A diff shows additions for review. Supply a complete file for an edit suggestion.
+
+For example, paste this single statement from a hypothetical, unapplied PostgreSQL migration.
+
+```sql
+CREATE INDEX products_sku_idx ON products (sku);
+```
+
+Inspect the proposed patch and pull request draft. The suggested guard checks only the index name. Compare the definition, assess locking and test rollback on a staging database. Other proposals cover a dangling comma in standalone JSON-LD or a quoted false value in a supported WebMCP declaration. Downloaded patches can include surrounding source lines. Keep them private.
+
+Agent Ready never connects to a database, pushes a branch or merges a change. The [private A2A attachment receiver](docs/code-review-authorization.md) remains off by default. Local review needs no seller transfer. Confidential delivery requires a separate verified agreement and approval for the exact request.
 
 ## Try a customer search
 
@@ -73,7 +91,7 @@ node dist/cli.js fix https://example.com --only llms,webmcp --out out
 | `GET /api/scan?url=…` | Returns the report, evidence hash, Markdown plan and links. Add `&refresh=1` for a fresh scan. |
 | `POST /api/generate` | Streams server-sent events. Supply `url`, the reviewed `evidenceHash` and an optional nonempty `only` array drawn from `llms`, `webmcp`, `agent-card` and `listing`. A changed hash requires another review. |
 | `GET /api/status` | Lists available draft types and model availability. |
-| `POST /api/a2a` | The [Agent Card](public/.well-known/agent-card.json) describes a JSON-RPC planner. Use `SendMessage`, the `A2A-Version: 1.0` header and one text part containing `catalog`, `services` or `general`. It returns a checklist and a workshop link. |
+| `POST /api/a2a` | Use [Agent Ready](public/.well-known/agent-card.json) with JSON-RPC `SendMessage` and `A2A-Version: 1.0`. One public HTTPS URL returns seven initial HTML checks, a suggested correction if needed and retest steps. Send it again for a fresh review. One of `catalog`, `services` or `general` returns a checklist and workshop link. The public interface accepts text only. |
 | WebMCP | Compatible browsers can use `get_agent_ready_plan` for guidance or `check_ai_readiness` for a public scan on the home page. |
 
 ### Configuration

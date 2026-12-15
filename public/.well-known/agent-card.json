@@ -1,7 +1,7 @@
 {
   "name": "Agent Ready",
-  "description": "Get a read-only checklist for a product catalog, service business or general website. This planner returns guidance and a workshop link. It cannot scan a URL or publish changes.",
-  "version": "1.0.0",
+  "description": "Review one public HTML page for gaps in what an assistant can read, or request a website checklist. Agent Ready returns evidence and next steps without changing the site.",
+  "version": "1.1.0",
   "supportedInterfaces": [
     {
       "url": "https://agent-ready-phi-one.vercel.app/api/a2a",
@@ -11,14 +11,21 @@
   ],
   "capabilities": { "streaming": false, "pushNotifications": false },
   "defaultInputModes": ["text/plain"],
-  "defaultOutputModes": ["application/json"],
+  "defaultOutputModes": ["text/plain", "application/json"],
   "skills": [
     {
       "id": "get_agent_ready_plan",
       "name": "Get a website AI-readiness plan",
-      "description": "Send catalog, services or general as one text part. The JSON reply includes a checklist and a link to the matching workshop example or setup page.",
+      "description": "Send catalog, services or general as one text part. The reply includes a checklist and a link to the matching workshop example or setup page.",
       "tags": ["webmcp", "a2a", "website-readiness"],
       "examples": ["catalog", "services", "general"]
+    },
+    {
+      "id": "review_public_page",
+      "name": "Review a public page",
+      "description": "Send a single public HTTPS page URL as plain text. The agent checks the initial HTML, reports the evidence, recommends one correction if needed and explains how to retest. Submit the same URL again after the change for a fresh review. No uploads, scripts, live tool calls or publication.",
+      "tags": ["website-readiness", "html", "structured-data"],
+      "examples": ["https://agent-ready-phi-one.vercel.app/workshop/"]
     }
   ]
 }

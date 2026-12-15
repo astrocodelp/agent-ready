@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
+import { Readable } from "node:stream";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { validateAgentCard } from "./core/card.js";
 import { ARTIFACTS } from "./generate.js";
 import { makeHandoff, usableDraft } from "../public/engineer-handoff.js";
 import { planRpc } from "./readiness-agent.js";
+import { createApp, LIMITS } from "./server.js";
 const request = (text: string) => ({
   jsonrpc: "2.0", id: 1, method: "SendMessage",
   params: { message: { role: "ROLE_USER", messageId: "test", parts: [{ text }] } },
@@ -16,11 +19,11 @@ describe("free public A2A planner", () => {
         topic,
         workshop: `https://agent-ready-phi-one.vercel.app/workshop/?topic=${topic}`,
         nextStep: expect.stringContaining({ catalog: "Palm & Dune", services: "Fix Bay", general: "checklist" }[topic]!),
-      } }] } },
+      } }, { text: expect.stringContaining(`/workshop/?topic=${topic}`) }] } },
     });
   });
-  it("does not fetch or take arbitrary actions", () => {
-    expect(reply("https://example.com")).toHaveProperty("error.code", -32602);
+  it("preserves the case of the public URL and rejects arbitrary actions", () => {
+    expect(reply("https://shop.example/Gifts")).toEqual({ id: 1, scanUrl: "https://shop.example/Gifts" });
     expect(reply("publish the site")).toHaveProperty("error.code", -32602);
   });
   it("rejects mixed payloads", () => {
@@ -30,6 +33,114 @@ describe("free public A2A planner", () => {
   });
   it("rejects unsupported version", () => {
     expect(reply("catalog", "0.3")).toHaveProperty("error.code", -32009);
+  });
+});
+
+describe("A2A public page review", () => {
+  const page = "https://shop.example/Gifts";
+  const html = `<head><title>Private fixture text</title><meta name="description" content="Catalog">
+    <link rel="canonical" href="${page}">
+    <script src="/untrusted.js"></script>
+    <script type="application/ld+json">{"@type":"Product"}</script></head>
+    <body><h1>Gifts</h1><p>${"Fictional gift box ".repeat(10)}</p><a href="/">Shop</a></body>`;
+  const ok = { status: 200, contentType: "text/html; charset=utf-8", body: html, privateResponse: false };
+
+  function fixture() {
+    const fetcher = vi.fn(async () => ok);
+    const app = createApp({ fetcher, nexus: null });
+    async function call(payload: unknown, path = "/api/a2a") {
+      const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(payload))]), {
+        method: path === "/api/a2a" ? "POST" : "GET",
+        headers: { "content-type": "application/json", "a2a-version": "1.0" },
+        url: path, socket: { remoteAddress: "visitor" },
+      });
+      let status = 0, body;
+      await app(req, {
+        setHeader() {},
+        writeHead(code: number) { status = code; },
+        end(text: string) { body = JSON.parse(text); },
+      });
+      return { status, body };
+    }
+    return { fetcher, call };
+  }
+
+  it("advertises both skills and supports anonymous text execution", () => {
+    const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
+    const card = JSON.parse(raw);
+    expect(card.defaultInputModes).toEqual(["text/plain"]);
+    expect(card.defaultOutputModes).toEqual(expect.arrayContaining(["text/plain", "application/json"]));
+    expect(card.skills.map(skill => skill.id)).toEqual(["get_agent_ready_plan", "review_public_page"]);
+    expect(validateAgentCard(new URL(card.supportedInterfaces[0].url).origin, raw)).toMatchObject({
+      valid: true, compatible: true,
+    });
+  });
+
+  it("suggests one correction and reviews the changed page afresh without loading linked files", async () => {
+    const { call, fetcher } = fixture();
+    fetcher.mockResolvedValueOnce({ ...ok, body: html.replace("<h1>Gifts</h1>", "") });
+    const { status, body } = await call(request(page));
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ jsonrpc: "2.0", id: 1, result: { message: { role: "ROLE_AGENT" } } });
+    const [report, plain] = body.result.message.parts;
+    expect(report.data).toMatchObject({
+      url: page, reason: expect.stringContaining("6 of 7"), correction: expect.stringContaining("Use one H1"),
+      retest: expect.stringContaining("Main heading"), scope: expect.stringContaining("initial HTML"),
+    });
+    expect(report.data.evidence).toContainEqual({ label: "Main heading", pass: false });
+    expect(plain.text).toContain(report.data.correction);
+    expect(plain.text).toContain(report.data.retest);
+    expect(JSON.stringify(body)).not.toContain("Private fixture text");
+    const repeat = await call(request(page));
+    const [again, summary] = repeat.body.result.message.parts;
+    expect(again.data).toMatchObject({ correction: null, reason: expect.stringContaining("All 7 static checks") });
+    expect(summary.text).toContain("cannot verify assistant answers");
+    expect(fetcher.mock.calls.map(([url]) => url.href)).toEqual([page, page]);
+  });
+
+  it("rejects attachments, files, unsupported requests and invalid addresses without fetching", async () => {
+    const { call, fetcher } = fixture();
+    for (const text of [
+      "http://shop.example", "https://localhost", "https://127.0.0.1", "https://admin:pw@shop.example/",
+      page + "?token=secret", page + "#id", page + ".js", page + ".zip", page + " " + page, "inspect " + page,
+    ]) expect((await call(request(text))).body).toHaveProperty("error.code", -32602);
+    for (const extra of [{ file: {} }, { url: page }, { raw: "text" }, { data: {} }, { mediaType: "text/html" }]) {
+      const mixed = request(page);
+      Object.assign(mixed.params.message.parts[0], extra);
+      expect((await call(mixed)).body).toHaveProperty("error.code", -32602);
+    }
+    const multiple = request(page);
+    multiple.params.message.parts.push({ text: "catalog" });
+    expect((await call(multiple)).body).toHaveProperty("error.code", -32602);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("honours redirect boundaries and withholds private, non-HTML or unavailable pages", async () => {
+    const { call, fetcher } = fixture();
+    for (const change of [
+      { redirect: "https://elsewhere.example/" }, { redirect: "/assets/code.js" },
+      { privateResponse: true }, { body: '<meta name="robots" content="noindex">' },
+      { contentType: "application/json" }, { status: 404 },
+    ]) {
+      fetcher.mockResolvedValueOnce({ ...ok, ...change });
+      const { body } = await call(request(page));
+      expect(body).toHaveProperty("error.code", -32602);
+      expect(body).not.toHaveProperty("result");
+    }
+    expect(fetcher).toHaveBeenCalledTimes(6);
+  });
+
+  it("shares the browser scan limit and keeps topic checklists independent", async () => {
+    const { call, fetcher } = fixture();
+    const browserPath = "/api/scan?url=" + encodeURIComponent(page);
+    for (let i = 1; i < LIMITS.scanPerClient.limit; i++)
+      expect((await call({}, browserPath)).status).toBe(200);
+    expect((await call(request(page))).status).toBe(200);
+    const count = fetcher.mock.calls.length;
+    expect((await call({}, browserPath)).status).toBe(429);
+    expect((await call(request(page))).status).toBe(429);
+    expect((await call(request("catalog"))).body.result.message.parts[0].data.topic).toBe("catalog");
+    expect(fetcher).toHaveBeenCalledTimes(count);
   });
 });
 

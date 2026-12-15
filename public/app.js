@@ -1,9 +1,11 @@
 import { makeDraftEmail, makeHandoff, usableDraft } from "./engineer-handoff.js";
+import { mountCodeReview } from "./code-review.js";
 
 // Agent Ready page script. Site content is untrusted: everything goes in with
 // textContent, never innerHTML.
 
 const $ = (id) => document.getElementById(id);
+mountCodeReview(document, download);
 let current = null;
 let availability;
 const drafts = new Map();
@@ -108,8 +110,7 @@ function renderReport({ scan: data, links }) {
   $("list-link").href = links.list;
   $("setup-link").href = links.setup;
   $("report").hidden = false;
-  $("next").hidden = false;
-  $("next").open = false;
+  $("listing").hidden = false;
   showChoices();
   updateHandoff();
 }
@@ -307,7 +308,7 @@ $("scan-form").addEventListener("submit", async (event) => {
   current = null;
   drafts.clear();
   updateHandoff();
-  $("files").hidden = $("report").hidden = $("next").hidden = true;
+  $("files").hidden = $("report").hidden = $("listing").hidden = true;
   $("file-list").replaceChildren();
   $("generate-status").textContent = "";
   input.removeAttribute("aria-invalid");

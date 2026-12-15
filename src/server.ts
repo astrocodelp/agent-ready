@@ -7,9 +7,11 @@ import {
 } from "node:http";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { digest } from "./core/card.js";
+import { digest, strictJson } from "./core/card.js";
+import { MAX_REVIEW_BODY } from "./attachment-review.js";
+import { createReviewGate, REVIEW_HEADER, reviewPolicyFromEnv, type ReviewPolicy } from "./review-authorization.js";
 import { websiteUrl } from "./core/website.js";
-import { a2aError, planRpc } from "./readiness-agent.js";
+import { a2aError, planRpc, reviewPageRpc } from "./readiness-agent.js";
 import {
   ARTIFACTS,
   type GenerateEvent,
@@ -35,6 +37,8 @@ const TYPES: Record<string, string> = {
 const STATIC = new Map([
   ["/", "index.html"],
   ["/app.js", "app.js"],
+  ["/code-review.js", "code-review.js"],
+  ["/review-core.js", "review-core.js"],
   ["/engineer-handoff.js", "engineer-handoff.js"],
   ["/styles.css", "styles.css"],
   ["/llms.txt", "llms.txt"],
@@ -102,6 +106,7 @@ function compact(events: readonly unknown[]): unknown[] {
 export interface AppOptions {
   readonly fetcher?: Fetcher;
   readonly nexus?: NexusConfig | null;
+  readonly reviewPolicy?: ReviewPolicy | null;
   readonly trustProxy?: boolean;
   /** Generations allowed per hour and per day across all visitors. */
   readonly budget?: { readonly hourly: number; readonly daily: number };
@@ -136,6 +141,7 @@ export function budgetFromEnv() {
 export function createApp(options: AppOptions = {}) {
   const fetcher = options.fetcher ?? publicFetch;
   const nexus = options.nexus === undefined ? nexusFromEnv() : options.nexus;
+  const verifyRelease = createReviewGate(options.reviewPolicy === undefined ? reviewPolicyFromEnv() : options.reviewPolicy);
   const allow = createLimiter({
     scan: LIMITS.scanPerClient,
     generate: LIMITS.generatePerClient,
@@ -180,7 +186,7 @@ export function createApp(options: AppOptions = {}) {
   function headers(response: ServerResponse) {
     response.setHeader(
       "content-security-policy",
-      "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' https://api.github.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
     response.setHeader("x-content-type-options", "nosniff");
     response.setHeader("referrer-policy", "strict-origin-when-cross-origin");
@@ -191,21 +197,38 @@ export function createApp(options: AppOptions = {}) {
     response.end(JSON.stringify(body));
   }
 
-  async function body(request: IncomingMessage): Promise<unknown> {
+  function allowScan(request: IncomingMessage, response: ServerResponse) {
+    if (allow("scan", client(request))) return true;
+    json(response, 429, { error: "Too many scans. Try again in a few minutes." });
+    return false;
+  }
+
+  async function readBytes(request: IncomingMessage, limit: number) {
+    if (Number(request.headers["content-length"]) > limit) throw new Error("Body too large.");
     let size = 0;
     const chunks: Buffer[] = [];
     for await (const chunk of request) {
       size += (chunk as Buffer).length;
-      if (size > 8_192) throw new Error("Body too large.");
+      if (size > limit) throw new Error("Body too large.");
       chunks.push(chunk as Buffer);
     }
-    return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+    return Buffer.concat(chunks);
+  }
+
+  async function body(request: IncomingMessage): Promise<unknown> {
+    return JSON.parse((await readBytes(request, 8_192)).toString("utf8") || "{}");
   }
 
   return async function handle(request: IncomingMessage, response: ServerResponse) {
     headers(response);
     const url = new URL(request.url ?? "/", "http://local");
     try {
+      const receipt = request.headers[REVIEW_HEADER];
+      if (receipt !== undefined && url.pathname !== "/api/a2a") {
+        response.setHeader("cache-control", "no-store");
+        json(response, 403, { error: "Private review releases are valid only at /api/a2a." });
+        return;
+      }
       if (request.method === "GET" && STATIC.has(url.pathname)) {
         const file = STATIC.get(url.pathname) as string;
         const content = await readFile(join(PUBLIC, file));
@@ -219,7 +242,7 @@ export function createApp(options: AppOptions = {}) {
       }
       if (url.pathname === "/api/a2a") {
         response.setHeader("cache-control", "no-store");
-        response.setHeader("access-control-allow-origin", "*");
+        if (receipt === undefined) response.setHeader("access-control-allow-origin", "*");
         if (request.method === "OPTIONS") {
           response.writeHead(204, {
             "access-control-allow-methods": "POST, OPTIONS",
@@ -235,10 +258,29 @@ export function createApp(options: AppOptions = {}) {
         if (!allow("a2a", client(request))) {
           json(response, 429, { error: "Try again later." }); return;
         }
+        // A private request can never fall back to URL scanning or use an unsigned permission flag.
+        const denied = () => json(response, 403, a2aError(null, -32602, "A verified, unexpired NDA release for this exact review is required."));
+        const authorize = receipt === undefined ? null : verifyRelease(receipt);
+        if (receipt !== undefined && !authorize) { denied(); return; }
         let input: unknown;
-        try { input = await body(request); }
+        let verifiedMessageId: string | undefined;
+        try {
+          const bytes = await readBytes(request, authorize ? MAX_REVIEW_BODY : 8_192);
+          if (authorize) {
+            const id = authorize(bytes);
+            if (!id) { denied(); return; }
+            verifiedMessageId = id;
+          }
+          input = strictJson(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        }
         catch { json(response, 400, a2aError(null, -32700, "Invalid or oversized JSON.")); return; }
-        json(response, 200, planRpc(input, request.headers["a2a-version"], randomUUID));
+        const plan = planRpc(input, request.headers["a2a-version"], randomUUID, verifiedMessageId);
+        if ("scanUrl" in plan) {
+          if (!allowScan(request, response)) return;
+          json(response, 200, await reviewPageRpc(plan, fetcher, randomUUID));
+        } else {
+          json(response, 200, plan);
+        }
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/status") {
@@ -251,10 +293,7 @@ export function createApp(options: AppOptions = {}) {
       }
       if (request.method === "GET" && url.pathname === "/api/scan") {
         response.setHeader("cache-control", "no-store");
-        if (!allow("scan", client(request))) {
-          json(response, 429, { error: "Too many scans. Try again in a few minutes." });
-          return;
-        }
+        if (!allowScan(request, response)) return;
         const target = url.searchParams.get("url") ?? "";
         const result = await scanCached(target, url.searchParams.get("refresh") === "1");
         if ("error" in result) {
@@ -286,10 +325,7 @@ export function createApp(options: AppOptions = {}) {
           json(response, 400, { error: "Choose at least one supported draft." });
           return;
         }
-        if (!allow("scan", client(request))) {
-          json(response, 429, { error: "Too many scans. Try again in a few minutes." });
-          return;
-        }
+        if (!allowScan(request, response)) return;
         // For a reviewed scan, check for changes before sending page text to the model.
         const scan = await scanCached(
           typeof input?.url === "string" ? input.url : "",

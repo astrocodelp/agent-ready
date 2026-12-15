@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Agent Ready · Test how AI agents read your website</title>
-    <meta name="description" content="Test product or service lookups in your browser. Check the answer against your page and prepare a kit for your developer. Scan a public URL for discovery issues." />
+    <meta name="description" content="Scan a public page for free to see what AI agents can find. Review an optional code sample in your browser, then test a lookup or get help implementing it." />
     <link rel="canonical" href="/" />
     <script type="application/ld+json">
       {
@@ -13,7 +13,7 @@
         "name": "Agent Ready",
         "url": "/",
         "applicationCategory": "DeveloperApplication",
-        "description": "Test a read-only product or service lookup in your browser, or scan a public HTTPS page for discovery issues."
+        "description": "Scan a public HTTPS page for discovery issues. Review code locally and test read-only lookups in your browser."
       }
     </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -29,25 +29,96 @@
           Agent Ready
         </span>
         <nav aria-label="Website tools">
+          <a href="#next">Hire an engineer</a>
           <a href="/workshop/">Workshop</a>
-          <a href="#scanner">Page scan</a>
         </nav>
       </div>
     </header>
     <main class="container" id="main">
-      <section class="hero" aria-labelledby="intro">
+      <section class="hero" id="scanner" aria-labelledby="intro">
         <div>
-          <p class="caption">Website workshop</p>
-          <h1 id="intro">Can an AI agent find your prices?</h1>
+          <p class="caption">Free website check</p>
+          <h1 id="intro">Can AI agents find your prices?</h1>
           <p class="lead">
-            Test a product or service lookup with a sample page or your own public HTML.
-            Check each answer against the page before you share the files with your developer.
+            See what agents can read on a public page, which tools they can discover and what to fix first.
           </p>
-          <a class="button primary" href="/workshop/">
-            Open free workshop
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
-          </a>
-          <p class="hint">Runs in your browser. No sign-in required.</p>
+          <form id="scan-form" novalidate>
+            <label for="url">Website address</label>
+            <div class="row">
+              <input id="url" name="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off"
+                     spellcheck="false" placeholder="https://your-site.com" maxlength="1024"
+                     aria-describedby="scan-help scan-status" required />
+              <button id="scan-button" type="submit" class="primary">Scan page</button>
+            </div>
+            <p id="scan-help" class="hint">Our server checks one public HTTPS page. Leave out private details.</p>
+            <p id="scan-status" class="status" role="status"></p>
+          </form>
+
+          <details id="code-review">
+            <summary>Review code or a GitHub link <small>Optional</small></summary>
+            <p id="code-help">Check agent tools, structured data or a migration in this browser. Preview a patch and a pull request draft when a fix is available.</p>
+            <form id="code-form" autocomplete="off" novalidate>
+              <fieldset class="source-method" aria-label="Code source">
+                <label><input type="radio" name="method" value="paste" checked />Paste</label>
+                <label><input type="radio" name="method" value="file" />File</label>
+                <label><input type="radio" name="method" value="github" />GitHub</label>
+              </fieldset>
+              <div id="method-paste">
+                <label for="code-source">Paste a snippet</label>
+                <textarea id="code-source" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off"
+                          spellcheck="false" translate="no" aria-describedby="code-help code-limit code-status"
+                          placeholder="Paste a lookup handler or a migration"></textarea>
+              </div>
+              <div id="method-file" hidden>
+                <label for="code-file">Choose one file</label>
+                <input type="file" id="code-file" accept=".html,.htm,.js,.mjs,.jsx,.ts,.tsx,.json,.jsonld,.txt,.py,.java,.go,.rs,.sql,.diff,.patch"
+                       aria-describedby="file-help code-limit code-status" disabled />
+                <p class="hint" id="file-help">HTML, JavaScript, TypeScript, JSON, Python, Java, Go, Rust, SQL, text, diff or patch.</p>
+              </div>
+              <div id="method-github" hidden>
+                <label for="code-github">Public GitHub file or pull request URL</label>
+                <input id="code-github" type="url" inputmode="url" autocomplete="off" autocapitalize="off"
+                       spellcheck="false" placeholder="https://github.com/owner/repo/pull/42" maxlength="1024"
+                       aria-describedby="github-help code-limit code-status" disabled />
+                <p class="hint" id="github-help">This browser fetches the public file or diff directly from GitHub when you ask. Use a /blob/ or /pull/ link without tokens. For private code, choose File.</p>
+              </div>
+              <p class="hint" id="code-limit">Up to 64 KiB of UTF-8 text. Remove secrets and personal data.</p>
+              <label class="confirm"><input type="checkbox" id="code-permission" required aria-describedby="code-status" />I have permission to review this code.</label>
+              <div class="row">
+                <button id="code-button" type="submit" class="primary">Review locally</button>
+                <button id="code-clear" type="button">Clear</button>
+              </div>
+              <p class="status" role="status" id="code-status"></p>
+            </form>
+            <p class="hint">Code stays in your browser. The seller and page scanner receive nothing from this review. Private transfers to a seller are disabled.</p>
+            <section id="code-results" hidden aria-labelledby="code-title">
+              <h2 id="code-title" tabindex="-1">Local findings</h2>
+              <p>We cleared the input. This check reads text only and can miss tools added at runtime.</p>
+              <ul id="code-findings"></ul>
+              <section id="code-proposal" hidden aria-labelledby="proposal-title">
+                <h3 id="proposal-title"></h3>
+                <p id="proposal-body"></p>
+                <pre id="proposal-diff" tabindex="0" aria-label="Proposed changes"></pre>
+                <div class="row">
+                  <button type="button" id="patch-download">Download patch</button>
+                  <button type="button" id="pr-download">Download PR draft</button>
+                </div>
+                <p class="hint">The patch contains source lines. Check the path before sharing. No changes were applied and no pull request was opened.</p>
+              </section>
+              <fieldset id="code-checklist">
+                <legend>Test on a staging site</legend>
+                <label class="confirm"><input type="checkbox" />A listed product returns the published price and currency.</label>
+                <label class="confirm"><input type="checkbox" />A missing product returns no match.</label>
+                <label class="confirm"><input type="checkbox" />The lookup refuses an order or other change.</label>
+              </fieldset>
+              <fieldset id="sql-checklist" hidden>
+                <legend>Before changing the database</legend>
+                <label class="confirm"><input type="checkbox" />Confirm the target schema and migration history.</label>
+                <label class="confirm"><input type="checkbox" />Compare definitions and check locks in staging.</label>
+                <label class="confirm"><input type="checkbox" />Agree on rollback steps with the database owner.</label>
+              </fieldset>
+            </section>
+          </details>
         </div>
 
         <aside class="sample" aria-labelledby="sample-title">
@@ -84,25 +155,6 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
           </a>
         </aside>
-      </section>
-
-      <section class="scanner panel" id="scanner" aria-labelledby="scan-title">
-        <div>
-          <p class="caption">Hosted scan</p>
-          <h2 id="scan-title">Check a public page</h2>
-          <p>Our server checks the page text, discovery files and visible signs of agent tools. You’ll get a report and a plan.</p>
-        </div>
-        <form id="scan-form" novalidate>
-          <label for="url">Page address</label>
-          <div class="row">
-            <input id="url" name="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off"
-                   spellcheck="false" placeholder="https://your-site.com/products" maxlength="1024"
-                   aria-describedby="scan-help scan-status" required />
-            <button id="scan-button" type="submit" class="primary">Scan page</button>
-          </div>
-          <p id="scan-help" class="hint">Use a public HTTPS page without private details or tracking parameters.</p>
-          <p id="scan-status" class="status" role="status"></p>
-        </form>
       </section>
 
       <section id="report" hidden aria-labelledby="report-title">
@@ -160,10 +212,16 @@
           <p class="hint">The .eml includes the ZIP. If you open your email app directly, attach the ZIP yourself.</p>
         </div>
       </section>
-      <details id="next" hidden>
-        <summary>Hosting and setup with StellarFirm</summary>
-        <p>Once you’ve tested the tools, you can <a id="list-link" href="https://stellarfirm.ai/marketplace">list your site on StellarFirm</a> or <a id="setup-link" href="https://stellarfirm.ai/book-a-demo">book a setup call</a>.</p>
-      </details>
+      <section id="next" class="panel" aria-labelledby="hire-title">
+        <div>
+          <h2 id="hire-title">Want us to build it?</h2>
+          <p>Hire an engineer to work with your team, add a read-only lookup to your site and test it before you publish.</p>
+          <p id="listing" hidden>After testing, you can <a id="list-link" href="https://stellarfirm.ai/marketplace">list your site on StellarFirm</a>.</p>
+        </div>
+        <a id="setup-link" class="button" href="https://stellarfirm.ai/book-a-demo">Book a setup call
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+        </a>
+      </section>
       <p class="research">
         In <a href="https://arxiv.org/pdf/2609.34951#page=11">Ora’s pricing study</a>, answers based only on a business’s own pages
         scored 60.4% for accuracy. Other answers scored 36.9%.
