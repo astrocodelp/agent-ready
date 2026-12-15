@@ -108,9 +108,11 @@ export function createApp(options: AppOptions = {}) {
   }
 
   function client(request: IncomingMessage): string {
-    const forwarded = request.headers["x-forwarded-for"];
-    if (options.trustProxy && typeof forwarded === "string") {
-      return forwarded.split(",")[0]?.trim() || "unknown";
+    if (options.trustProxy) {
+      const real = request.headers["x-real-ip"];
+      if (typeof real === "string" && real.trim()) return real.trim();
+      const forwarded = request.headers["x-forwarded-for"];
+      if (typeof forwarded === "string") return forwarded.split(",")[0]?.trim() || "unknown";
     }
     return request.socket.remoteAddress ?? "unknown";
   }
@@ -196,7 +198,11 @@ export function createApp(options: AppOptions = {}) {
         }
         const ids = ARTIFACTS.map((item) => item.id);
         const picked = Array.isArray(input.only)
-          ? input.only.filter((id): id is ArtifactId => ids.includes(id as ArtifactId))
+          ? [
+              ...new Set(
+                input.only.filter((id): id is ArtifactId => ids.includes(id as ArtifactId)),
+              ),
+            ]
           : ids;
         const only = picked.length ? picked : ids;
         const cacheKey = `${scan.origin} ${[...only].sort().join(",")}`;

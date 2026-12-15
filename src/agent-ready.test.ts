@@ -243,9 +243,14 @@ describe("spend guard", () => {
     return new Response("busy", { status: 503 });
   }) as unknown as typeof fetch;
 
-  async function generate(app: ReturnType<typeof createApp>, ip: string) {
-    const request = Readable.from([Buffer.from(JSON.stringify({ url: origin, only: ["llms"] }))]) as unknown as IncomingMessage;
-    Object.assign(request, { method: "POST", url: "/api/generate", headers: {}, socket: { remoteAddress: ip } });
+  async function generate(
+    app: ReturnType<typeof createApp>,
+    ip: string,
+    only: string[] = ["llms"],
+    headers: Record<string, string> = {},
+  ) {
+    const request = Readable.from([Buffer.from(JSON.stringify({ url: origin, only }))]) as unknown as IncomingMessage;
+    Object.assign(request, { method: "POST", url: "/api/generate", headers, socket: { remoteAddress: ip } });
     let status = 0;
     const response = Object.assign(new EventEmitter(), {
       headersSent: false,
@@ -296,5 +301,37 @@ describe("spend guard", () => {
     expect(await generate(app, "1")).toBe(200);
     expect(await generate(app, "2")).toBe(200);
     expect(paid).toBe(1);
+  });
+
+  it("asks Nexus once for repeated artifact ids", async () => {
+    let paid = 0;
+    const ok = (async () => {
+      paid++;
+      return new Response('data: {"choices":[{"delta":{"content":"```markdown\\n# Studio\\n```"}}]}\n\ndata: [DONE]\n\n', {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as unknown as typeof fetch;
+    const app = createApp({
+      fetcher: site({ "/": { body: page } }),
+      nexus: { apiKey: "fw_test", fetch: ok },
+      budget: { hourly: 10, daily: 10 },
+    });
+    expect(await generate(app, "1", ["llms", "llms", "llms"])).toBe(200);
+    expect(paid).toBe(1);
+  });
+
+  it("keys the client on x-real-ip when the proxy is trusted", async () => {
+    const busy = (async () => new Response("busy", { status: 503 })) as unknown as typeof fetch;
+    const app = createApp({
+      fetcher: site({ "/": { body: page } }),
+      nexus: { apiKey: "fw_test", fetch: busy },
+      trustProxy: true,
+      budget: { hourly: 100, daily: 100 },
+    });
+    const headers = { "x-real-ip": "9.9.9.9", "x-forwarded-for": "1.1.1.1" };
+    expect([await generate(app, "1", ["llms"], headers), await generate(app, "1", ["llms"], headers), await generate(app, "1", ["llms"], headers)]).toEqual([200, 200, 200]);
+    // A new forwarded address does not reset the cap: x-real-ip wins.
+    expect(await generate(app, "1", ["llms"], { "x-real-ip": "9.9.9.9", "x-forwarded-for": "2.2.2.2" })).toBe(429);
   });
 });
