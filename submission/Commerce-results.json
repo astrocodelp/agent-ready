@@ -1,0 +1,144 @@
+{
+  "scope": "Synthetic cases against one fictional shop. No network, model calls, payments or production orders.",
+  "decisionsPassed": 12,
+  "decisionsTested": 12,
+  "comparisonsPassed": 8,
+  "comparisonsTested": 8,
+  "outcomes": [
+    {
+      "test": "Within budget",
+      "expected": "review",
+      "actual": "review",
+      "pass": true
+    },
+    {
+      "test": "Exact limit",
+      "expected": "review",
+      "actual": "review",
+      "pass": true
+    },
+    {
+      "test": "Different service",
+      "expected": "review",
+      "actual": "review",
+      "pass": true
+    },
+    {
+      "test": "Low budget",
+      "expected": "stop",
+      "actual": "stop",
+      "pass": true
+    },
+    {
+      "test": "Wrong currency",
+      "expected": "stop",
+      "actual": "stop",
+      "pass": true
+    },
+    {
+      "test": "Unknown service",
+      "expected": "stop",
+      "actual": "stop",
+      "pass": true
+    },
+    {
+      "test": "Price mismatch",
+      "expected": "stop",
+      "actual": "stop",
+      "pass": true
+    },
+    {
+      "test": "Terms missing",
+      "expected": "stop",
+      "actual": "stop",
+      "pass": true
+    },
+    {
+      "test": "Link to other service",
+      "expected": "stop",
+      "actual": "stop",
+      "pass": true
+    },
+    {
+      "test": "Different seller origin",
+      "expected": "stop",
+      "actual": "stop",
+      "pass": true
+    },
+    {
+      "test": "Price increase on both surfaces",
+      "expected": "stop",
+      "actual": "stop",
+      "pass": true
+    },
+    {
+      "test": "Restored offer",
+      "expected": "review",
+      "actual": "review",
+      "pass": true
+    }
+  ],
+  "comparisons": [
+    {
+      "test": "No edits",
+      "expectedChange": false,
+      "changes": [],
+      "pass": true
+    },
+    {
+      "test": "New price",
+      "expectedChange": true,
+      "changes": [
+        "Bike tune-up · price changed from 180.00 to 210.00."
+      ],
+      "pass": true
+    },
+    {
+      "test": "New scope",
+      "expectedChange": true,
+      "changes": [
+        "Bike tune-up · description changed from Adjust the brakes and gears, lubricate the chain and check tyre pressure. to Adjust the brakes and gears, inspect the chain and check tyre pressure."
+      ],
+      "pass": true
+    },
+    {
+      "test": "New terms link",
+      "expectedChange": true,
+      "changes": [
+        "Bike tune-up · terms link changed from https://example.org/merchant/#terms to https://example.org/terms/2027.",
+        "Flat repair · terms link changed from https://example.org/merchant/#terms to https://example.org/terms/2027."
+      ],
+      "pass": true
+    },
+    {
+      "test": "New booking link",
+      "expectedChange": true,
+      "changes": [
+        "Bike tune-up · destination changed from https://example.org/merchant/#tune-up to https://example.org/book/tune-up."
+      ],
+      "pass": true
+    },
+    {
+      "test": "New seller",
+      "expectedChange": true,
+      "changes": [
+        "Company changed. Confirm the seller."
+      ],
+      "pass": true
+    },
+    {
+      "test": "Removed service",
+      "expectedChange": true,
+      "changes": [
+        "Bike tune-up was removed or its identifier changed."
+      ],
+      "pass": true
+    },
+    {
+      "test": "Unrelated copy",
+      "expectedChange": false,
+      "changes": [],
+      "pass": true
+    }
+  ]
+}

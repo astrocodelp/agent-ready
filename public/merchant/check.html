@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Retest a service price · Agent Ready</title>
+    <meta name="description" content="See what changes for an AI buyer when a fictional shop raises the price of a service." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/merchant/retest.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="container">
+        <a class="brand" href="/"><img src="/favicon.svg" width="35" height="35" alt="" />Agent Ready</a>
+        <nav aria-label="Website tools"><a href="/">Check your page</a><a href="/merchant/">Buyer sandbox</a></nav>
+      </div>
+    </header>
+    <main id="experiment" class="container">
+      <p class="caption">Seller sandbox · Spoke Dubai</p>
+      <h1>Would a price change lose this buyer?</h1>
+      <p class="lead">Test a change to the fictional shop’s offer. The buyer has a fixed budget of AED 200 for a bike tune-up.</p>
+      <section class="panel" aria-labelledby="test-service">
+        <div class="row"><h2 id="test-service">Bike tune-up</h2><span>Booking · Dubai</span></div>
+        <div id="figures">
+          <div>Approved price<strong id="previous">Pending</strong></div>
+          <div>Page price<strong id="latest">…</strong></div>
+          <div>Buyer limit<strong>AED 200</strong></div>
+        </div>
+        <div id="outcome" role="status">
+          <h3 id="test-decision">Reading the shop’s service page…</h3>
+          <p id="difference"></p>
+        </div>
+        <div class="row" id="controls">
+          <button type="button" class="primary" id="save-price" disabled>Approve baseline</button>
+          <button type="button" class="primary" id="raise-price" hidden>Test AED 210</button>
+          <button type="button" id="restore-price" hidden>Restore AED 180</button>
+          <a href="/merchant/#tune-up">View original offer</a>
+        </div>
+      </section>
+      <p class="hint">Only the sample changes. On your site, save an approved copy of the offers and retest after each release.</p>
+    </main>
+  </body>
+</html>

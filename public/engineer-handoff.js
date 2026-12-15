@@ -47,6 +47,7 @@ export function makeHandoff(result, files = []) {
     host,
     url: result.scan.url,
     score,
+    commerce: result.scan.commerce ?? null,
     sections: (result.scan.sections ?? []).map(({ title, score, checks }) => ({
       title, score, checks: (checks ?? []).map(({ label, detail, pass, status }) => ({ label, detail, pass, status })),
     })),

@@ -20,6 +20,7 @@ import {
   planMarkdown,
   suggestedArtifacts,
 } from "./generate.js";
+import { inspectCommerce } from "./commerce.js";
 import { publicFetch, type Fetcher } from "./fetcher.js";
 import { stellarFirmLinks } from "./listing.js";
 import { type NexusConfig, nexusFromEnv, streamChat } from "./nexus.js";
@@ -37,6 +38,15 @@ const TYPES: Record<string, string> = {
 const STATIC = new Map([
   ["/", "index.html"],
   ["/app.js", "app.js"],
+  ["/buyer.js", "buyer.js"],
+  ["/offers.js", "offers.js"],
+  ["/merchant", "merchant/index.html"],
+  ["/merchant/", "merchant/index.html"],
+  ["/merchant/index.html", "merchant/index.html"],
+  ["/merchant/check.html", "merchant/check.html"],
+  ["/merchant/retest.js", "merchant/retest.js"],
+  ["/merchant/shop.css", "merchant/shop.css"],
+  ["/merchant/shop.js", "merchant/shop.js"],
   ["/code-review.js", "code-review.js"],
   ["/review-core.js", "review-core.js"],
   ["/engineer-handoff.js", "engineer-handoff.js"],
@@ -281,6 +291,16 @@ export function createApp(options: AppOptions = {}) {
         } else {
           json(response, 200, plan);
         }
+        return;
+      }
+      if (request.method === "GET" && url.pathname === "/api/example") {
+        // Use the packaged merchant fixture, including in protected previews. No network or user-supplied path.
+        const page = "https://agent-ready-phi-one.vercel.app/merchant/";
+        const original = await readFile(join(PUBLIC, "merchant/index.html"), "utf8");
+        const html = url.searchParams.get("scenario") === "increase"
+          ? original.replace('"price": "180.00"', '"price": "210.00"').replace("AED 180<", "AED 210<")
+          : original;
+        json(response, 200, { url: page, commerce: inspectCommerce(html, page) });
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/status") {

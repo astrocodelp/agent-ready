@@ -2,7 +2,7 @@
   "name": "agent-ready",
   "version": "0.1.0",
   "private": true,
-  "description": "Test a customer search against a public page, check the source and export a read-only lookup for AI agents.",
+  "description": "Check how AI agents discover service offers, compare prices and reach merchant handoffs for human review.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

@@ -543,6 +543,14 @@ export function planMarkdown(scan: ScanResult): string {
     `Score: **${scan.score}/100**. Scanned ${scan.url}.`,
     "",
   ];
+  if (scan.commerce) {
+    const { offers, blockers } = scan.commerce;
+    const matched = blockers.length ? 0 : offers.filter(o => !o.blockers.length && o.url).length;
+    lines.push("## Service discovery and purchase", "",
+      `${matched} of ${offers.length} offers have a matching handoff in the initial HTML. No purchase was attempted.`, "",
+      ...[...new Set([...blockers, ...offers.flatMap(o => o.blockers)])].map(issue => "- " + issue),
+      "", "Check the seller, scope, currency, price, terms and destination with the owner. Save the approved baseline and retest after each release.", "");
+  }
   let step = 0;
   for (const section of scan.sections) {
     const failing = section.checks.filter((check) => !check.pass && !check.status);

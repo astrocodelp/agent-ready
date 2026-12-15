@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { mkdir, writeFile } from "node:fs/promises";
+import { compareOffers } from "../public/buyer.js";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { generateAll, parseSelection, planMarkdown, suggestedArtifacts } from "./generate.js";
@@ -11,14 +12,15 @@ import { scanWebsite } from "./scan.js";
 async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { out: { type: "string" }, only: { type: "string" } },
+    options: { baseline: { type: "string" }, out: { type: "string" }, only: { type: "string" } },
   });
   const [command, target] = positionals;
   const requested = values.only === undefined ? undefined : parseSelection(values.only.split(","));
-  if ((command !== "scan" && command !== "fix") || !target || positionals.length !== 2 ||
+  if ((command !== "scan" && command !== "fix" && command !== "retest") ||
+    (command === "retest" ? !values.baseline || values.out || requested : values.baseline !== undefined) || !target || positionals.length !== 2 ||
     requested === null || (command === "scan" && (values.out || requested))) {
     console.error(
-      "Usage: agent-ready scan <https://site>\n       agent-ready fix <https://site> [--out dir] [--only llms,webmcp,agent-card,listing]",
+      "Usage: agent-ready scan <https://site>\n       agent-ready retest <https://site> --baseline offers.json\n       agent-ready fix <https://site> [--out dir] [--only llms,webmcp,agent-card,listing]",
     );
     process.exitCode = 2;
     return;
@@ -27,6 +29,15 @@ async function main() {
   if ("error" in scan) {
     console.error(scan.error);
     process.exitCode = 1;
+    return;
+  }
+  if (command === "retest" && values.baseline) {
+    const file = await stat(values.baseline);
+    if (!file.isFile() || file.size > 256 * 1024) throw new Error("Choose a baseline file under 256 KiB.");
+    const saved: unknown = JSON.parse(await readFile(values.baseline, "utf8"));
+    const changes = compareOffers(saved, scan.url, scan.commerce);
+    console.log(JSON.stringify({ url: scan.url, status: changes.length ? "review" : "unchanged", changes }, null, 2));
+    if (changes.length) process.exitCode = 1;
     return;
   }
   const links = stellarFirmLinks(

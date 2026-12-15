@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Agent Ready · Test how AI agents read your website</title>
-    <meta name="description" content="Scan a public page for free to see what AI agents can find. Review an optional code sample in your browser, then test a lookup or get help implementing it." />
+    <title>Agent Ready · Help AI agents find and buy your services</title>
+    <meta name="description" content="Check whether AI agents can find your company, read a service offer and reach the right place to book or buy. Get a free report and build a test for your next release." />
     <link rel="canonical" href="/" />
     <script type="application/ld+json">
       {
@@ -14,6 +14,17 @@
         "url": "/",
         "applicationCategory": "DeveloperApplication",
         "description": "Scan a public HTTPS page for discovery issues. Review code locally and test read-only lookups in your browser."
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Service",
+        "name": "Forward deployed engineering",
+        "description": "Work with an engineer to publish your services, connect booking or checkout and test every release.",
+        "provider": { "@type": "Organization", "name": "Agent Ready" },
+        "termsOfService": "/#engagement",
+        "offers": { "@type": "Offer", "identifier": "engineering", "url": "/#request" }
       }
     </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -30,6 +41,7 @@
         </span>
         <nav aria-label="Website tools">
           <a href="#next">Hire an engineer</a>
+          <a href="/merchant/check.html">Test a price change</a>
           <a href="/workshop/">Workshop</a>
         </nav>
       </div>
@@ -37,18 +49,18 @@
     <main class="container" id="main">
       <section class="hero" id="scanner" aria-labelledby="intro">
         <div>
-          <p class="caption">Free website check</p>
-          <h1 id="intro">Can AI agents find your prices?</h1>
+          <p class="caption">Free service check</p>
+          <h1 id="intro">Can an AI agent buy from you?</h1>
           <p class="lead">
-            See what agents can read on a public page, which tools they can discover and what to fix first.
+            Check whether agents can find your company, understand your services and take a buyer to the right checkout.
           </p>
           <form id="scan-form" novalidate>
-            <label for="url">Website address</label>
+            <label for="url">Your public service page</label>
             <div class="row">
               <input id="url" name="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off"
-                     spellcheck="false" placeholder="https://your-site.com" maxlength="1024"
+                     spellcheck="false" placeholder="https://your-site.com/services" maxlength="1024"
                      aria-describedby="scan-help scan-status" required />
-              <button id="scan-button" type="submit" class="primary">Scan page</button>
+              <button id="scan-button" type="submit" class="primary">Check page</button>
             </div>
             <p id="scan-help" class="hint">Our server checks one public HTTPS page. Leave out private details.</p>
             <p id="scan-status" class="status" role="status"></p>
@@ -122,46 +134,71 @@
         </div>
 
         <aside class="sample" aria-labelledby="sample-title">
-          <p class="caption">Sample lookup · Palm &amp; Dune</p>
-          <h2 id="sample-title">“date gift boxes”</h2>
-          <ul>
-            <li>
-              <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
-                <rect width="52" height="52" rx="12" fill="#e2efe2"/>
-                <path d="M9 19v14a17 8 0 0 0 34 0V19" fill="#23634e"/>
-                <ellipse cx="26" cy="19" rx="17" ry="8" fill="#45886b"/>
-                <ellipse cx="26" cy="19" rx="14" ry="6" fill="#174235"/>
-                <g fill="#bf7549">
-                  <ellipse cx="19" cy="16.5" rx="3.1" ry="2.1"/><ellipse cx="26" cy="16.5" rx="3.1" ry="2.1"/><ellipse cx="33" cy="16.5" rx="3.1" ry="2.1"/>
-                  <ellipse cx="19" cy="21.5" rx="3.1" ry="2.1"/><ellipse cx="26" cy="21.5" rx="3.1" ry="2.1"/><ellipse cx="33" cy="21.5" rx="3.1" ry="2.1"/>
-                </g>
-                <path d="M9 24a17 8 0 0 0 34 0" fill="none" stroke="#eeb578" stroke-width="2"/>
-              </svg>
-              <div><strong>Medjool gift box</strong><small>12 dates in a reusable tin</small></div>
-              <strong class="price">AED 65</strong>
-            </li>
-            <li>
-              <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
-                <rect width="52" height="52" rx="12" fill="#f4e3cd"/>
-                <path d="M8 19 24 10l20 9-16 10Z" fill="#d79551"/><path d="M8 19v14l20 10V29Z" fill="#ad6236"/>
-                <path d="M28 29v14l16-10V19Z" fill="#854d31"/><path d="M8 23l20 10 16-10" fill="none" stroke="#573526"/>
-                <path d="M15 15l21 10v13M34 14 18 24v14" fill="none" stroke="#f8d694" stroke-width="3"/>
-              </svg>
-              <div><strong>Khalas gift box</strong><small>24 dates in a wooden case</small></div>
-              <strong class="price">AED 90</strong>
-            </li>
-          </ul>
-          <a href="/workshop/?topic=catalog">Try this lookup
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
-          </a>
+          <div class="caption">Try a buyer request · Sandbox</div>
+          <h2 id="sample-title">“Find me a bike tune-up in Dubai.”</h2>
+          <div class="bike">
+            <svg width="96" height="62" viewBox="0 0 96 62" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="96" height="62" rx="8" fill="#dbf369" stroke="none"/>
+              <g stroke-width="2.2"><circle cx="23" cy="40" r="15"/><circle cx="73" cy="40" r="15"/>
+              <path d="M23 40 37 19 64 17 45 40zM45 40 34 12m-5 0h12m32 28L62 9h11q6 5-2 7"/>
+              <circle cx="45" cy="40" r="3"/><path d="m45 40 4 6h3"/></g>
+            </svg>
+            <div><strong>Spoke Dubai</strong><small>Fictional repair shop</small></div>
+          </div>
+          <form id="example">
+            <label for="limit">Buyer’s budget in AED</label>
+            <div class="row">
+              <input id="limit" type="text" inputmode="decimal" value="200" maxlength="12" required pattern="[0-9]+([.][0-9]{1,2})?" />
+              <button type="submit">Check offer</button>
+            </div>
+          </form>
+          <p id="decision" role="status">Try AED 150 or AED 200. No payment or real booking.</p>
+          <a id="open-shop" href="/merchant/#tune-up" hidden>Review sandbox booking <span aria-hidden="true">→</span></a>
         </aside>
       </section>
 
       <section id="report" hidden aria-labelledby="report-title">
+        <section id="commerce" class="panel" aria-labelledby="buyer-title" hidden>
+          <div class="caption">What a buyer’s agent sees</div>
+          <h2 id="buyer-title" tabindex="-1"></h2>
+          <p id="seller"></p>
+          <div id="catalog"></div>
+          <p class="hint">We compare the initial HTML with its structured data. Check the destination, final price and terms yourself before you buy.</p>
+          <details id="builder">
+            <summary>Build a service offer for your page</summary>
+            <p>Create a visible service card and matching JSON-LD. Use approved public facts and links on your site. Your entries stay in this browser.</p>
+            <form id="offer-form" autocomplete="off">
+              <label>Company<input name="company" required maxlength="100" /></label>
+              <label>Service name<input name="name" required maxlength="100" /></label>
+              <label class="wide">What’s included<input name="description" required maxlength="360" /></label>
+              <label>Stable service ID<input name="id" required placeholder="bike-tune-up" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{0,63}" /></label>
+              <label>Buyer action<select name="action"><option value="book">Book</option><option value="buy">Buy</option><option value="quote">Request a quote</option></select></label>
+              <label>Fixed price<input name="price" required inputmode="decimal" placeholder="180.00" maxlength="12" /></label>
+              <label>Currency<input name="currency" required placeholder="AED" maxlength="3" pattern="[A-Za-z]{3}" /></label>
+              <label>Terms URL<input name="terms" required placeholder="/terms" maxlength="300" /></label>
+              <label>Action URL<input name="url" required placeholder="/book/bike-tune-up" maxlength="300" /></label>
+              <label class="wide confirm"><input type="checkbox" required name="permission" />I’ve checked the service details and have permission to use them.</label>
+              <div class="wide"><button class="primary" type="submit">Download offer HTML</button>
+              <p class="status" id="builder-status" role="status"></p></div>
+            </form>
+          </details>
+          <details id="compare">
+            <summary>Check for changes after a release</summary>
+            <p>Save an approved copy of these offers. Retest to compare the seller, scope, prices, terms links, on-page terms and destinations. Files stay local.</p>
+            <div class="row">
+              <button type="button" id="approve-offers">Approve and save baseline</button>
+              <button type="button" id="retest">Retest page</button>
+            </div>
+            <label for="restore">Or compare a saved baseline with this scan</label>
+            <input id="restore" type="file" accept="application/json,.json" />
+            <p id="comparison" role="status"></p>
+            <ul id="changes"></ul>
+          </details>
+        </section>
         <div class="score-row">
           <div class="score"><span id="score-value">0</span><span class="of">/100</span></div>
           <div>
-            <h2 id="report-title" tabindex="-1">Page scan results</h2>
+            <h2 id="report-title" tabindex="-1">Technical checks</h2>
             <p id="report-url"></p>
           </div>
           <button id="plan-button" type="button">Download plan</button>
@@ -214,13 +251,18 @@
       </section>
       <section id="next" class="panel" aria-labelledby="hire-title">
         <div>
-          <h2 id="hire-title">Want us to build it?</h2>
-          <p>Hire an engineer to work with your team, add a read-only lookup to your site and test it before you publish.</p>
-          <p id="listing" hidden>After testing, you can <a id="list-link" href="https://stellarfirm.ai/marketplace">list your site on StellarFirm</a>.</p>
+          <article data-offer-id="engineering">
+            <h2 id="hire-title">Forward deployed engineering</h2>
+            <p>Work with an engineer to publish your services, connect booking or checkout and test every release.</p>
+            <p><a href="/#request">Request a quote</a> · <a href="/#engagement">Service terms</a></p>
+          </article>
+          <p id="engagement">We agree on monthly scope and price before work starts. Your team approves every release and controls payments.</p>
+          <p id="listing" hidden>If you run an agent, <a id="list-link" href="https://stellarfirm.ai/marketplace">check publishing options on StellarFirm</a>.</p>
         </div>
-        <a id="setup-link" class="button" href="https://stellarfirm.ai/book-a-demo">Book a setup call
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
-        </a>
+        <div id="request">
+          <a id="setup-link" class="button" href="https://stellarfirm.ai/book-a-demo">Book a setup call <span aria-hidden="true">↗</span></a>
+          <small>Via StellarFirm</small>
+        </div>
       </section>
       <p class="research">
         In <a href="https://arxiv.org/pdf/2609.34951#page=11">Ora’s pricing study</a>, answers based only on a business’s own pages

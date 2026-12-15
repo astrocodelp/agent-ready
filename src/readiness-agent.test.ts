@@ -71,6 +71,85 @@ describe("A2A public page review", () => {
     return { fetcher, call };
   }
 
+  it("discovers a public service, matches its budget and rejects a changed quote even within budget", async () => {
+    const { call, fetcher } = fixture();
+    const shop = "https://shop.example/merchant/";
+    const body = readFileSync(new URL("../public/merchant/index.html", import.meta.url), "utf8");
+    fetcher.mockResolvedValue({ ...ok, body });
+    const data = async (text: string) => {
+      const result = await call(request(text));
+      return result.body.result.message.parts[0].data;
+    };
+    const summary = await data(shop);
+    expect(summary.commerce).toMatchObject({ identifiedSeller: true, routes: 2, offers: 2 });
+    expect(JSON.stringify(summary)).not.toContain("Spoke Dubai");
+    const listing = await data("discover " + shop);
+    expect(listing.seller).toBe("Spoke Dubai");
+    expect(listing.offers.map(o => o.name)).toEqual(["Bike tune-up", "Flat repair"]);
+    expect(listing.offers[0].url).toBeUndefined();
+    const ask = "AED 200 " + shop + " Bike tune-up";
+    const quote = await data("match " + ask);
+    expect(quote).toMatchObject({ decision: "review", offer: {
+      price: "180.00", currency: "AED", url: shop + "#tune-up", terms: shop + "#terms",
+    } });
+    const recheck = "recheck " + quote.fingerprint + " " + ask;
+    expect(await data(recheck)).toEqual(quote);
+    for (const edited of [
+      body.replaceAll("180", "190"),
+      body.replaceAll("lubricate the chain", "inspect the chain"),
+      body.replace("Cancel free", "Cancellation fee applies"),
+      body.replaceAll("/merchant/#terms", "/terms/v2"),
+      body.replaceAll("/merchant/#tune-up", "/book/tune-up"),
+      body.replaceAll("Spoke Dubai", "New Spoke Dubai"),
+    ]) {
+      fetcher.mockResolvedValueOnce({ ...ok, body: edited });
+      const stopped = await data(recheck);
+      expect(stopped).toMatchObject({ decision: "stop", reason: expect.stringContaining("changed") });
+      expect(stopped.offer).toBeUndefined();
+    }
+    for (const ask of ["AED 179.99 " + shop + " Bike tune-up", "EUR 200 " + shop + " Bike tune-up", "AED 100 " + shop + " Bike"]) {
+      const stopped = await data("match " + ask);
+      expect(stopped.decision).toBe("stop");
+      expect(stopped.offer).toBeUndefined();
+    }
+    const text = await call(configured("match " + ask, textOnly));
+    expect(text.body.result.message.parts).toEqual([{ text: expect.stringContaining(quote.fingerprint) }]);
+    expect(fetcher.mock.calls.every(([url]) => url.href === shop)).toBe(true);
+  });
+
+  it("shows our own request-for-quote link without treating it as a purchasable fixed price", async () => {
+    const { call, fetcher } = fixture();
+    fetcher.mockResolvedValue({ ...ok, body: form });
+    const data = (await call(request("discover https://shop.example/"))).body.result.message.parts[0].data;
+    expect(data.offers[0]).toMatchObject({ price: null, action: "quote", quoteUrl: "https://shop.example/#request" });
+    const budget = await call(request("match AED 12000 https://shop.example/ Forward deployed engineering"));
+    expect(budget.body.result.message.parts[0].data.decision).toBe("stop");
+  });
+
+  it("keeps the buyer commands inside the same privacy, validation and quota rules", async () => {
+    const { call, fetcher } = fixture();
+    for (const invalid of ["match AED -1 " + page + " Bike", "match AED 1e5 " + page + " Bike",
+      "discover https://localhost/", "discover " + page + "?t=private", "recheck bad AED 20 " + page + " Bike"]) {
+      expect((await call(request(invalid))).body.error.code).toBe(-32602);
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+    for (const cmd of ["discover " + page, "match AED 20 " + page + " Bike"]) {
+      fetcher.mockResolvedValueOnce({ ...ok, privateResponse: true });
+      expect((await call(request(cmd))).body.error.code).toBe(-32602);
+      fetcher.mockResolvedValueOnce({ ...ok, body: '<meta name="robots" content="noindex">' + html });
+      expect((await call(request(cmd))).body.error.code).toBe(-32602);
+    }
+  });
+
+  it("checks packaged examples with the same parser and never fetches a simulated target", async () => {
+    const { call, fetcher } = fixture();
+    const sample = await call(null, "/api/example");
+    const raised = await call(null, "/api/example?scenario=increase");
+    expect(sample.body.commerce.offers[0]).toMatchObject({ price: "180.00", blockers: [] });
+    expect(raised.body.commerce.offers[0]).toMatchObject({ price: "210.00", blockers: [] });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("advertises both skills and supports anonymous text execution", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);

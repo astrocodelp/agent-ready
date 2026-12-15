@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <title>Spoke Dubai · Bike repair sandbox · Agent Ready</title>
+    <meta name="description" content="Try a buyer agent with a fictional Dubai bicycle shop. Compare two repairs, review the exact price and terms, and approve a no-charge sandbox booking." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/merchant/shop.css" />
+    <script type="module" src="/merchant/shop.js"></script>
+    <script type="application/ld+json" id="catalog">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "LocalBusiness",
+            "@id": "#shop",
+            "name": "Spoke Dubai",
+            "url": "/merchant/",
+            "description": "A fictional bicycle repair shop in Dubai for sandbox bookings.",
+            "areaServed": "Dubai"
+          },
+          {
+            "@type": "Service",
+            "@id": "#service-tune-up",
+            "name": "Bike tune-up",
+            "description": "Adjust the brakes and gears, lubricate the chain and check tyre pressure.",
+            "provider": { "@id": "#shop" },
+            "termsOfService": "/merchant/#terms",
+            "offers": {
+              "@type": "Offer",
+              "identifier": "tune-up",
+              "itemOffered": { "@id": "#service-tune-up" },
+              "price": "180.00",
+              "priceCurrency": "AED",
+              "url": "/merchant/#tune-up"
+            }
+          },
+          {
+            "@type": "Service",
+            "@id": "#service-flat-repair",
+            "name": "Flat repair",
+            "description": "Check the tyre for damage, fit your spare inner tube and inflate the tyre.",
+            "provider": { "@id": "#shop" },
+            "termsOfService": "/merchant/#terms",
+            "offers": {
+              "@type": "Offer",
+              "identifier": "flat-repair",
+              "itemOffered": { "@id": "#service-flat-repair" },
+              "price": "60.00",
+              "priceCurrency": "AED",
+              "url": "/merchant/#flat-repair"
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="" />Agent Ready</a>
+        <span class="sandbox">Buyer sandbox</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="shop" aria-labelledby="merchant">
+        <div>
+          <p class="eyebrow">Bicycle repairs · Dubai, UAE</p>
+          <h1 id="merchant">Spoke Dubai</h1>
+          <p>Try a bike repair booking in this fictional sandbox. No payment or appointment will be made.</p>
+        </div>
+        <svg class="bicycle" viewBox="0 0 360 160" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="258" cy="68" r="63" stroke="none" fill="#dbf369" />
+          <path d="M5 148h350M21 136h15m281 0h19" stroke="#91a69b" stroke-width="2" />
+          <g id="wheel" transform="translate(87 100)">
+            <circle r="46" stroke-width="6" />
+            <circle r="41" stroke-width="1.5" />
+            <path d="M-41 0h82M0-41v82M-29-29l58 58M29-29l-58 58M-38-16l76 32M16-38l-32 76M-16-38l32 76M38-16l-76 32" stroke-width="1" opacity=".45" />
+            <circle r="5" fill="currentColor" />
+          </g>
+          <use href="#wheel" x="179" />
+          <path d="M87 100l49-57 105-8-79 62zM162 97l-35-76m139 79-19-40-12-43" stroke="#087055" stroke-width="6" />
+          <path d="M133 34l-8-15m-17-2h39l-25 4zM239 30l-5-16 20-4h13c21 0 16 24 0 24h-5" stroke-width="5" />
+          <path d="M85 95l76-10a12 12 0 1 1 0 24l-76-4a5 5 0 0 1 0-10" stroke-width="1.8" />
+          <circle cx="162" cy="97" r="10" stroke-width="4" />
+          <path d="M162 97l13 17h7m-33-34h-6" stroke-width="4" />
+        </svg>
+      </section>
+      <noscript>Turn on JavaScript to preview a sandbox booking.</noscript>
+      <div class="layout">
+        <section class="services" aria-label="Available repairs">
+          <article id="tune-up" data-offer-id="tune-up">
+            <div class="line"><h2>Bike tune-up</h2><strong>AED 180</strong></div>
+            <p>Adjust the brakes and gears, lubricate the chain and check tyre pressure.</p>
+            <div class="links">
+              <a class="book" href="/merchant/#tune-up">Book bike tune-up</a>
+              <a href="/merchant/#terms">Booking terms</a>
+            </div>
+          </article>
+          <article id="flat-repair" data-offer-id="flat-repair">
+            <div class="line"><h2>Flat repair</h2><strong>AED 60</strong></div>
+            <p>Check the tyre for damage, fit your spare inner tube and inflate the tyre.</p>
+            <div class="links">
+              <a class="book" href="/merchant/#flat-repair">Book flat repair</a>
+              <a href="/merchant/#terms">Booking terms</a>
+            </div>
+          </article>
+          <section id="terms" tabindex="-1">
+            <h2>Booking terms</h2>
+            <p>One bike per booking. Labour only. Bring your own parts. Cancel free before work starts.</p>
+          </section>
+        </section>
+
+        <section class="order" id="order" aria-labelledby="stage">
+          <p class="eyebrow">Buyer agent</p>
+          <h2 id="stage" tabindex="-1">Your booking</h2>
+          <p id="message" role="status">Choose a repair to get started.</p>
+          <div id="quote" hidden>
+            <dl>
+              <div><dt>Shop</dt><dd id="seller"></dd></div>
+              <div><dt>Service</dt><dd id="service"></dd></div>
+              <div><dt>Quoted price</dt><dd id="total"></dd></div>
+            </dl>
+            <div id="review" hidden>
+              <p id="scope"></p>
+              <p id="conditions"></p>
+            </div>
+            <div id="receipt" hidden>
+              <dl>
+                <div><dt>Charged</dt><dd>AED 0</dd></div>
+                <div><dt>Receipt</dt><dd id="reference"></dd></div>
+              </dl>
+              <p>This receipt stays in this browser.</p>
+              <a href="/merchant/check.html">Test a price change as the seller →</a>
+            </div>
+            <button type="button" id="prepare">Prepare booking</button>
+            <button type="button" id="approve" hidden>Approve sandbox booking</button>
+            <button type="button" id="cancel" hidden>Discard preview</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
