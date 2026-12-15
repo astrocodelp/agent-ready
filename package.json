@@ -19,7 +19,9 @@
     "dev": "npm run build && npm start"
   },
   "dependencies": {
+    "@upstash/redis": "1.41.1",
     "rehype-parse": "^9.0.1",
+    "saxes": "6.0.0",
     "undici": "^7.16.0",
     "unified": "^11.0.5"
   },

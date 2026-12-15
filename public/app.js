@@ -1,6 +1,7 @@
 import { mountExample, mountOffers } from "./offers.js";
 import { makeDraftEmail, makeHandoff, usableDraft } from "./engineer-handoff.js";
 import { mountCodeReview } from "./code-review.js";
+import { mountSiteScan } from "./site-scan.js";
 
 // Keep existing bookmarks and offer URLs working, including hash-only navigation.
 function routeServiceLink() {
@@ -17,6 +18,11 @@ const $ = (id) => document.getElementById(id);
 mountCodeReview(document, download);
 mountExample();
 const renderOffers = mountOffers(download);
+const site = mountSiteScan(download, (url) => {
+  $("url").value = url;
+  checkAddress(true);
+  $("scan-status").focus();
+});
 let current = null;
 let availability;
 const drafts = new Map();
@@ -80,7 +86,7 @@ function download(name, content, type = "text/plain") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function scan(input, refresh = false) {
+function publicAddress(input) {
   const value = input.trim();
   let url;
   try {
@@ -91,7 +97,11 @@ async function scan(input, refresh = false) {
   if (url.protocol !== "https:" || url.username || url.password || url.port || /[?#\\\s]/.test(value)) {
     throw new Error("Use a public HTTPS page without a login, port, spaces, query or fragment.");
   }
-  const response = await fetch(`/api/scan?url=${encodeURIComponent(url.href)}${refresh ? "&refresh=1" : ""}`);
+  return url.href;
+}
+
+async function scan(url, refresh = false) {
+  const response = await fetch(`/api/scan?url=${encodeURIComponent(url)}${refresh ? "&refresh=1" : ""}`);
   const body = await response.json().catch(() => ({}));
   if (!response.ok || !body.scan) throw new Error(body.error ?? "The scan failed. Check the address and try again.");
   return body;
@@ -303,14 +313,25 @@ async function generate() {
 
 $("scan-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  await checkAddress();
+});
+
+// An offer retest must always read just that page, even after changing scope.
+$("retest").addEventListener("click", site.selectPage, { capture: true });
+
+async function checkAddress(keepSite = false) {
   const input = $("url");
   const button = $("scan-button");
   const status = $("scan-status");
   if (button.disabled) return;
   const value = input.value.trim();
-  if (!value) {
+  let url;
+  try {
+    if (!value) throw new Error("Enter a public website address.");
+    url = publicAddress(value);
+  } catch (error) {
     status.classList.add("error");
-    status.textContent = "Enter a public website address.";
+    status.textContent = error.message;
     input.setAttribute("aria-invalid", "true");
     input.focus();
     return;
@@ -321,24 +342,32 @@ $("scan-form").addEventListener("submit", async (event) => {
   drafts.clear();
   updateHandoff();
   $("files").hidden = $("report").hidden = $("listing").hidden = true;
+  if (!keepSite) site.clear();
+  $("back-to-site").hidden = !keepSite;
   $("file-list").replaceChildren();
   $("generate-status").textContent = "";
   input.removeAttribute("aria-invalid");
   status.classList.remove("error");
-  status.textContent = "Scanning the public page…";
   input.readOnly = button.disabled = true;
+  site.setBusy(true);
   try {
-    current = await scan(value, true);
+    if ($("scope-site").checked) {
+      await site.run(url);
+      return;
+    }
+    status.textContent = "Scanning the public page…";
+    current = await scan(url, true);
     renderReport(current);
     status.textContent = "";
     $(current.scan.commerce !== undefined ? "buyer-title" : "report-title").focus();
   } catch (error) {
-    status.classList.add("error");
-    status.textContent = error.message;
+    status.classList.toggle("error", error.name !== "AbortError");
+    status.textContent = error.name === "AbortError" ? "Scan canceled." : error.message;
   } finally {
     input.readOnly = button.disabled = false;
+    site.setBusy(false);
   }
-});
+}
 
 $("choices").addEventListener("change", refreshButton);
 $("url").addEventListener("input", () => {
@@ -408,7 +437,7 @@ if (context && typeof context.registerTool === "function") {
     async execute(input) {
       if (!input || typeof input.url !== "string" || input.url.length > 1024 || Object.keys(input).length !== 1)
         return { error: "Provide one public HTTPS URL." };
-      const result = await scan(input.url);
+      const result = await scan(publicAddress(input.url));
       const { site: _site, ...report } = result.scan;
       return { ...report, listOnStellarFirm: result.links.list };
     },

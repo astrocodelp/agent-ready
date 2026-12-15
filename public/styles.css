@@ -156,7 +156,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 #code-review summary { min-height: 50px; }
 #code-review small { margin-inline-start: auto; font-size: .8125rem; font-weight: 400; }
 #code-form label[for] { margin-block-start: 14px; }
-#code-form .source-method {
+.source-method {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 2px;
@@ -177,6 +177,20 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .source-method input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .source-method label:has(:checked) { background: white; color: var(--ink); box-shadow: var(--shadow); }
 .source-method label:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: 1px; }
+#scan-scope {
+  margin: 0 0 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  font-size: .9375rem;
+  background: var(--rule);
+}
+#scan-scope label { text-align: center; }
+#scan-scope:disabled input { cursor: wait; }
+#site-options .hint { margin-block: 4px 12px; }
+.site-opt-in { display: flex; align-items: flex-start; gap: 10px; font-size: .875rem; font-weight: 600; }
+.site-opt-in small { font-weight: 400; margin-block-start: 2px; }
+#site-progress { display: flex; align-items: center; gap: 14px; }
+#site-meter { width: 100%; min-width: 0; height: 8px; accent-color: var(--green); }
+#site-cancel { padding-inline: 8px; font-size: .875rem; }
 #code-github { font-size: 1rem; }
 #code-file { display: block; width: 100%; min-height: 44px; overflow: hidden; text-overflow: ellipsis; }
 #code-file::file-selector-button {
@@ -246,7 +260,7 @@ summary::before {
   transform: rotate(-45deg);
   flex-shrink: 0;
 }
-details[open] summary::before { transform: rotate(45deg); }
+details[open] > summary::before { transform: rotate(45deg); }
 .section, .disclosure { border-block-start: var(--line) solid var(--rule); }
 .section summary { min-height: 52px; }
 .section-score, .file-state { color: var(--muted); font: .8125rem/1.5 var(--mono); }
@@ -291,7 +305,36 @@ pre {
 #next p { font-size: .9375rem; }
 #listing { margin-block-start: 10px; }
 #setup-link { flex-shrink: 0; box-shadow: inset 0 0 0 1px var(--rule); background: var(--paper); }
-#report:not([hidden]) ~ #next { margin-block-start: 32px; }
+#report:not([hidden]) ~ #next, #site-report:not([hidden]) ~ #next { margin-block-start: 32px; }
+#site-report { overflow-wrap: anywhere; }
+#back-to-site, #site-review-link { display: inline-flex; min-height: 44px; align-items: center; margin-block-end: 8px; }
+#site-review-link { margin: 0 6px 0 0; font-size: .9375rem; }
+#report:not([hidden]) ~ #site-report { margin-block-start: 36px; }
+.site-head, .site-upgrade { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+.site-head { margin-block: 0 24px; }
+.site-head .caption { margin-block-end: 6px; }
+#site-title { font-size: clamp(1.5rem, 3vw, 2rem); }
+#site-summary { color: var(--ink); font-weight: 600; }
+#site-source { margin-block-start: 4px; font-size: .875rem; }
+#site-missing { margin-block: 0 20px; color: var(--warn); }
+#site-findings, #site-pages { margin-block-start: 16px; }
+.site-finding { padding-block-start: 18px; border-block-start: var(--line) solid var(--rule); }
+.site-finding + .site-finding, .site-more { margin-block-start: 8px; }
+.site-finding h4 { margin: 0 0 6px; font-size: 1.0625rem; line-height: 1.3; letter-spacing: -.015em; }
+.site-finding .caption { margin-block-end: 5px; }
+.site-finding summary { color: var(--green); font-size: .875rem; }
+.site-finding details[open] { padding-block-end: 14px; }
+.site-finding details p, #site-pages p { margin-block-end: 8px; font-size: .875rem; }
+.site-finding details strong { color: var(--ink); }
+.site-paths { background: var(--paper); border-radius: 8px; padding: 12px; margin-block-end: 12px; font: .8125rem/1.5 var(--mono); }
+.site-paths li + li { margin-block-start: 6px; }
+.site-more { border-block-start: var(--line) solid var(--rule); }
+#site-pages summary small { margin-block-start: 2px; font-weight: 400; }
+#site-pages .error { color: var(--warn); }
+#site-pages .section[open] { padding-block-end: 14px; }
+#site-pages button { margin-block-start: 4px; }
+.site-upgrade { margin-block-start: 24px; background: var(--tint); }
+.site-upgrade p { font-size: .9375rem; }
 @media (hover: hover) and (pointer: fine) {
   #setup-link:hover, #code-file::file-selector-button:hover { background: var(--tint); }
   .source-method label:has(:not(:checked)):hover { color: var(--green); }

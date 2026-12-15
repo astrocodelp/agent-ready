@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Agent Ready · Help AI agents find and buy your services</title>
-    <meta name="description" content="Check whether AI agents can find your company, read a service offer and reach the right place to book or buy. Get a free report and build a test for your next release." />
+    <meta name="description" content="Check up to 20 public pages free. See whether AI agents can find your products and services, read the right price and guide a buyer to checkout." />
     <link rel="canonical" href="/" />
     <script type="application/ld+json">
       {
@@ -13,7 +13,7 @@
         "name": "Agent Ready",
         "url": "/",
         "applicationCategory": "DeveloperApplication",
-        "description": "Scan a public HTTPS page for discovery issues. Review code locally and test read-only lookups in your browser."
+        "description": "Check up to 20 public HTTPS pages for offer and buying issues. Review code locally and test read-only lookups in your browser."
       }
     </script>
     <script type="application/ld+json">
@@ -49,21 +49,36 @@
     <main class="container" id="main">
       <section class="hero" id="scanner" aria-labelledby="intro">
         <div>
-          <p class="caption">Free service check</p>
+          <p class="caption">Free website check</p>
           <h1 id="intro">Can an AI agent buy from you?</h1>
           <p class="lead">
-            Check whether agents can find your company, understand your services and take a buyer to the right checkout.
+            See if agents can find your products and services, read the right price and take a buyer to checkout.
           </p>
+          <fieldset id="scan-scope" class="source-method" aria-label="Pages to check">
+            <label><input id="scope-page" name="scope" type="radio" value="page" checked />This page</label>
+            <label><input id="scope-site" name="scope" type="radio" value="site" aria-describedby="site-help" />Up to 20 pages</label>
+          </fieldset>
           <form id="scan-form" novalidate>
-            <label for="url">Your public service page</label>
+            <label for="url">Public website address</label>
             <div class="row">
               <input id="url" name="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off"
                      spellcheck="false" placeholder="https://your-site.com/services" maxlength="1024"
                      aria-describedby="scan-help scan-status" required />
               <button id="scan-button" type="submit" class="primary">Check page</button>
             </div>
-            <p id="scan-help" class="hint">Our server checks one public HTTPS page. Leave out private details.</p>
-            <p id="scan-status" class="status" role="status"></p>
+            <p id="scan-help" class="hint">Use a public HTTPS URL you can review. Leave out private details.</p>
+            <div id="site-options" hidden>
+              <p id="site-help" class="hint">We prioritize the homepage, products and services. The same sample applies for 24 hours.</p>
+              <label class="site-opt-in">
+                <input id="site-nexus" type="checkbox" autocomplete="off" aria-labelledby="nexus-label" aria-describedby="nexus-help" disabled />
+                <span><span id="nexus-label">Let Nexus prioritize fixes</span><small id="nexus-help">Fireworks receives only issue types, priority levels and page counts. Your URLs and code stay out of the request.</small></span>
+              </label>
+            </div>
+            <p id="scan-status" class="status" role="status" tabindex="-1"></p>
+            <div id="site-progress" hidden>
+              <progress id="site-meter" aria-labelledby="scan-status"></progress>
+              <button type="button" id="site-cancel">Cancel</button>
+            </div>
           </form>
 
           <details id="code-review">
@@ -158,6 +173,7 @@
       </section>
 
       <section id="report" hidden aria-labelledby="report-title">
+        <a id="back-to-site" href="#site-title" hidden>Back to website report</a>
         <section id="commerce" class="panel" aria-labelledby="buyer-title" hidden>
           <div class="caption">What a buyer’s agent sees</div>
           <h2 id="buyer-title" tabindex="-1"></h2>
@@ -263,6 +279,39 @@
           </div>
           <p class="hint">The .eml includes the ZIP. If you open your email app directly, attach the ZIP yourself.</p>
         </div>
+      </section>
+      <section id="site-report" hidden aria-labelledby="site-title">
+        <header class="site-head">
+          <div>
+            <p class="caption">Website report</p>
+            <h2 id="site-title" tabindex="-1"></h2>
+            <p id="site-summary"></p>
+            <p id="site-source" class="hint"></p>
+          </div>
+          <div class="row">
+            <a href="#review-title" id="site-review-link" hidden>Review more pages</a>
+            <button type="button" id="site-download">Download report</button>
+          </div>
+        </header>
+        <p id="site-missing" hidden>This page is outside today’s sample. Choose “This page” above to check it now.</p>
+        <div class="review">
+          <section class="panel" aria-labelledby="fixes-title">
+            <h3 id="fixes-title">What to fix first</h3>
+            <div id="site-findings"></div>
+          </section>
+          <section class="panel" aria-labelledby="pages-title">
+            <h3 id="pages-title">Pages in this sample</h3>
+            <p>Open a page to see the evidence or run a fresh check. We read public HTML and leave booking and payment to you.</p>
+            <div id="site-pages"></div>
+          </section>
+        </div>
+        <section class="site-upgrade panel" aria-labelledby="review-title">
+          <div>
+            <h3 id="review-title" tabindex="-1">Need a wider review?</h3>
+            <p>For US$149, an engineer reviews 21–100 pages on one site, recommends up to three fixes and retests up to 20 pages once within 14 days. Ask for a custom quote for larger sites.</p>
+          </div>
+          <a class="button primary" href="/request/">Request a catalog review</a>
+        </section>
       </section>
       <section id="next" class="panel" aria-labelledby="hire-title">
         <div>

@@ -20,14 +20,14 @@ A visible price can change while structured data still shows the old amount. A b
 
 | Offer | Deliverable | Commercial status |
 | --- | --- | --- |
-| [Free website check](https://agent-ready-phi-one.vercel.app/) | Check the landing page and prioritize product and service pages. Show which offers have missing or conflicting prices, terms or buying links. | **One public page today. Up to 20 public pages free per domain in the proposed pilot.** |
-| [One-time catalog review](https://agent-ready-phi-one.vercel.app/request/) | Review **21–100 total pages** on one domain, including the first 20. Group problems by page template, recommend up to three priority fixes and retest up to 20 selected pages once within 14 days of the report. | Proposed **US$149 once** by written quote. Contact us for 101+ pages. |
+| [Free website check](https://agent-ready-phi-one.vercel.app/) | Check the landing page and prioritize product and service pages. Show which offers have missing or conflicting prices, terms or buying links. | **Free for up to 20 public pages per site every 24 hours.** |
+| [One-time catalog review](https://agent-ready-phi-one.vercel.app/request/) | Review **21–100 total pages** on one domain, including the first 20. Group problems by page template, recommend up to three priority fixes and retest up to 20 selected pages once within 14 days of the report. | **US$149 once** by written quote. Contact us for 101+ pages. |
 | [Forward Deployed Engineer as a Service](https://agent-ready-phi-one.vercel.app/request/) | An engineer works with the client to implement offers, connect booking, quote or checkout, test on staging and rerun checks after changes. Available at any site size. | Proposed **AED 12,000 per month for 40 hours** |
 | [StellarFirm review](StellarFirm-listing.md) | Draft one correction for a specific gap. After the customer publishes the change, retest the same URL once and return the before-and-after evidence. | Proposed US$29. Paid delivery is unavailable. |
 
 ### How the free check leads to paid work
 
-The pilot would give each domain one free sample of up to 20 distinct public pages per 24 hours. If a business submits a product page, that page and the homepage both count. Repeat visits reuse the sample. Owners can still run a fresh single-page check after a fix. Reports show exactly which pages were checked, skipped or left for later. The [scan plan](../docs/site-scan-plan.md) describes selection, caching and spending controls.
+Each site gets one free sample of up to 20 distinct public pages per 24 hours. If a business submits a product page, that page and the homepage both count. Repeat visits reuse the sample. Owners can still run a fresh single-page check after a fix. Reports show the pages checked and skipped, plus a count of additional links found. The [scan plan](../docs/site-scan-plan.md) describes selection, caching and spending controls.
 
 For example, a merchant with 67 public pages could review the first 20 for free. To cover all 67, the merchant would [request a quote](https://agent-ready-phi-one.vercel.app/request/), agree on the page list, timing, fee and payment terms, and receive an invoice for US$149. We would confirm any inaccessible pages or substitutions before proceeding. No scan triggers a charge. A team that wants us to make the changes can hire an engineer directly.
 
@@ -118,6 +118,6 @@ A 10% fee cut at the same staffing and sales yields an AED 13,000 annual loss. I
 
 ## Separate marketplace scenario
 
-The engineering forecast excludes marketplace income and expenses. At US$29, an assumed 80% seller share leaves US$23.20. Allow US$2 for computing and one retest plus five minutes of support at US$60 an hour. That leaves **US$16.20 per review** before fixed costs. At 25 minutes of support the review loses US$3.80.
+The engineering forecast excludes marketplace income and expenses. Listing an agent on StellarFirm is free. The marketplace takes 20% of each sale. A proposed US$29 correction would cost US$5.80 in commission and leave US$23.20 for the seller. Allow US$2 for computing and one retest plus five minutes of support at US$60 an hour. That leaves **US$16.20 per review** before fixed costs. At 25 minutes of support the review loses US$3.80.
 
-A hypothetical US$120 monthly quality assurance budget requires eight orders to break even. With zero orders after launch, that budget would cost US$120 a month. The listing is a draft. Verify marketplace terms, refunds, support time and demand before launch. The workbook keeps these inputs separate in US dollars.
+A hypothetical US$120 monthly internal quality assurance budget requires eight orders to break even. With zero orders after launch, that budget would cost US$120 a month. The US$29 offer remains a draft. The US$149 catalog review is quoted directly, so this scenario excludes any marketplace commission on that review. Verify refunds, support time and demand before launch. The workbook keeps these inputs separate in US dollars.

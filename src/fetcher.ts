@@ -96,35 +96,66 @@ export interface FetchResult {
   /** Absolute target of a 3xx answer. */
   readonly redirect?: string;
   readonly privateResponse: boolean;
+  /** The publisher explicitly permits public reuse regardless of an incidental Set-Cookie. */
+  readonly publicBody?: boolean;
+  readonly noindex?: boolean;
+  readonly nofollow?: boolean;
+  readonly truncated?: boolean;
+  readonly bytes?: number;
+  readonly cacheSeconds?: number;
 }
 
 export type Fetcher = (
   url: URL,
-  options?: { accept?: string; maxBytes?: number },
+  options?: { accept?: string; maxBytes?: number; signal?: AbortSignal },
 ) => Promise<FetchResult>;
 
 export const USER_AGENT =
   "AgentReady/0.1 (+https://github.com/astrocodelp/agent-ready; AI readiness checker)";
 
+/** A public report must expire at least as early as its shortest-lived input. */
+function cacheSeconds(headers: Headers): number {
+  const control = headers.get("cache-control") ?? "";
+  if (/\b(?:private|no-store|no-cache)\b/i.test(control) ||
+      headers.has("set-cookie") || /(?:\*|cookie|authorization)/i.test(headers.get("vary") ?? "")) return 0;
+  const age = Number(headers.get("age") ?? 0);
+  if (!Number.isSafeInteger(age) || age < 0) return 0;
+  let seconds = 600;
+  for (const directive of control.split(",")) {
+    if (!/^\s*(?:s-)?max-?age\b/i.test(directive)) continue;
+    const value = /^\s*(?:s-)?max-?age\s*=\s*"?(\d+)"?\s*$/i.exec(directive);
+    if (!value) return 0;
+    seconds = Math.min(seconds, Number(value[1]) - age);
+  }
+  const expires = headers.get("expires");
+  if (expires) seconds = Math.min(seconds, Math.floor((Date.parse(expires) - Date.now()) / 1000));
+  return Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+}
+
 /** The network fetcher used in production. Tests inject their own. */
 export const publicFetch: Fetcher = async (url, options = {}) => {
   if (url.protocol !== "https:") throw new Error("Only HTTPS is fetched.");
   const maxBytes = options.maxBytes ?? 1_000_000;
+  const timeout = AbortSignal.timeout(10_000);
   const response = await fetch(url, {
     redirect: "manual",
     headers: {
       accept: options.accept ?? "text/html,*/*;q=0.5",
       "user-agent": USER_AGENT,
     },
-    signal: AbortSignal.timeout(10_000),
+    signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     // @ts-expect-error undici dispatcher is accepted by Node's fetch.
     dispatcher,
   });
   const location = response.headers.get("location");
   const cacheControl = response.headers.get("cache-control") ?? "";
+  const publicBody = cacheControl.split(",").some(s => s.trim().toLowerCase() === "public")
+    && !/\b(?:private|no-store)\b/i.test(cacheControl)
+    && !/(?:\*|cookie|authorization)/i.test(response.headers.get("vary") ?? "");
   const privateResponse =
     /\b(?:private|no-store)\b/iu.test(cacheControl) ||
     response.headers.has("set-cookie");
+  const ttl = cacheSeconds(response.headers);
   if (response.status >= 300 && response.status < 400 && location) {
     await response.body?.cancel();
     return {
@@ -133,6 +164,7 @@ export const publicFetch: Fetcher = async (url, options = {}) => {
       body: "",
       redirect: new URL(location, url).href,
       privateResponse,
+      cacheSeconds: ttl,
     };
   }
   const reader = response.body?.getReader();
@@ -148,10 +180,17 @@ export const publicFetch: Fetcher = async (url, options = {}) => {
     }
     chunks.push(value);
   }
+  const robots = response.headers.get("x-robots-tag") ?? "";
   return {
     status: response.status,
     contentType: response.headers.get("content-type") ?? "",
     body: Buffer.concat(chunks).toString("utf8"),
     privateResponse,
+    publicBody,
+    noindex: /\b(?:noindex|none)\b/i.test(robots),
+    nofollow: /\b(?:nofollow|none)\b/i.test(robots),
+    truncated: size > maxBytes,
+    bytes: Math.min(size, maxBytes),
+    cacheSeconds: ttl,
   };
 };

@@ -2,7 +2,7 @@
 
 **Best Business AI Agent** · [Public website](https://agent-ready-phi-one.vercel.app/) · [Buyer and seller demonstration](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view) · [Source code](https://github.com/astrocodelp/agent-ready)
 
-The free check compares service offers with the public page. A team can publish a corrected offer, repeat buyer budget tests and hire a forward deployed engineer to connect and maintain the booking or checkout path. The US$29 marketplace offer is a draft.
+The free check compares service offers with the public page. A team can publish a corrected offer, repeat buyer budget tests and hire a forward deployed engineer to connect and maintain the booking or checkout path. StellarFirm listings are free with a 20% fee per sale. The US$29 marketplace offer is a draft.
 
 ## Materials
 
@@ -12,7 +12,7 @@ The free check compares service offers with the public page. A team can publish 
 | Show the product | [90-second screen recording](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view) · [Judge instructions](Judge-guide.md) |
 | Prepare the entry | [Business Canvas and Agent Card answers](Portal-answers.md) · [Problem evidence and customer study](../docs/problem-validation.md) |
 | Explain the business | [Business plan](Business-plan.md) · [Financial model](Financial-model.xlsx) · [StellarFirm offer](StellarFirm-listing.md) |
-| Evaluate the proposed free 20-page scan and US$149 catalog review | [Scan plan](../docs/site-scan-plan.md) · [Editable pricing and cost assumptions](Scan-economics.xlsx) · [Request a quote](https://agent-ready-phi-one.vercel.app/request/) · [Service terms](https://agent-ready-phi-one.vercel.app/service-terms/) |
+| Evaluate the free 20-page scan and US$149 catalog review | [Scan plan](../docs/site-scan-plan.md) · [Editable pricing and cost assumptions](Scan-economics.xlsx) · [Request a quote](https://agent-ready-phi-one.vercel.app/request/) · [Service terms](https://agent-ready-phi-one.vercel.app/service-terms/) |
 | Verify the prototype | [Commerce cases](commerce-benchmark.mjs) · [Buyer results](Commerce-results.json) · [Lookup benchmark](benchmark.mjs) · [Lookup results](Benchmark-results.json) · [Private review controls](../docs/code-review-authorization.md) |
 | Make a separate avatar video | [ElevenLabs brief](ElevenLabs-prompt.md) · [Voice script](ElevenLabs-narration.txt) |
 
