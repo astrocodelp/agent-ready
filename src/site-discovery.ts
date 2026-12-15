@@ -1,0 +1,203 @@
+import rehypeParse from "rehype-parse";
+import { SaxesParser } from "saxes";
+import { unified } from "unified";
+import { checkedUrl } from "./core/card.js";
+import type { HastNode } from "./core/website.js";
+
+export type Resource = "html" | "robots" | "sitemap";
+const tracking = /^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|dclid|mc_cid|mc_eid)$/iu;
+const privatePath = /(?:^|[/._-])(?:admin|account|myaccount|sign[-_]?(?:in|up|out)|register|log[-_]?(?:in|out)|auth|oauth|sso|profile|users?|customers?|members?|session|secret|signature|token|key|password|reset|invite|private|internal|dashboard|preview|api)(?:$|[/._-])/iu;
+const actionPath = /(?:^|[/._-])(?:cart|basket|check[-_]?out|orders?|pay|payments?|billing|subscribe|unsubscribe|delete|remove|download|reserve|book|bookings?|buy|purchase|add[-_]?to[-_]?cart|schedule|confirm|cancel|redeem)(?:$|[/._-])/iu;
+
+/** No credentials, ambiguous encodings, opaque keys, action routes or arbitrary query strings. */
+export function address(raw: string, base?: URL, kind: Resource = "html"): URL {
+  if (!raw || raw.length > 1024 || /[\s\\]/u.test(raw)) throw Error();
+  const url = new URL(raw, base);
+  for (const key of url.searchParams.keys()) if (!tracking.test(key)) throw Error();
+  url.hash = "";
+  url.search = "";
+  checkedUrl(url.href);
+  if (/%2f/i.test(url.pathname)) throw Error();
+  const path = decodeURIComponent(url.pathname).normalize("NFKC");
+  if (/[\p{Cc}\p{Cf}\\?#@%;&=]/u.test(path) || /\/\.|\/\//u.test(path) ||
+      /[a-z0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/iu.test(path) ||
+      privatePath.test(path) || actionPath.test(path)) throw Error();
+  if (kind === "robots" && path !== "/robots.txt") throw Error();
+  if (kind === "sitemap" && !/(?:\.xml|\/sitemap)\/?$/iu.test(path)) throw Error();
+  if (kind === "html" && /\.[a-z][a-z0-9]{0,15}\/?$/iu.test(path) &&
+      !/\.(?:html?|xhtml|php|aspx?|jsp)\/?$/iu.test(path)) throw Error();
+  return url;
+}
+
+function local(raw: string, base: URL, kind: Resource = "html"): URL | undefined {
+  try {
+    const url = address(raw, base, kind);
+    return url.origin === base.origin ? url : undefined;
+  } catch { return undefined; }
+}
+
+interface Rule {
+  allow: boolean;
+  length: number;
+  matches: (path: string) => boolean;
+}
+
+// Match only literal runs, * and terminal $. Never compile an origin-supplied regex.
+function matcher(pattern: string) {
+  const end = pattern.endsWith("$");
+  const parts = (end ? pattern.slice(0, -1) : pattern).split(/\*+/);
+  if (parts.length > 32) throw Error();
+  const first = parts.shift()!;
+  if (!parts.length) return (path: string) => end ? path === first : path.startsWith(first);
+  const last = end ? parts.pop()! : "";
+  return (path: string) => {
+    if (!path.startsWith(first) || !path.endsWith(last)) return false;
+    let offset = first.length;
+    for (const part of parts) {
+      const at = path.indexOf(part, offset);
+      if (at < 0) return false;
+      offset = at + part.length;
+    }
+    return offset + last.length <= path.length;
+  };
+}
+
+/** Combine AgentReady groups, falling back to * only in the absence of an exact group. */
+export function robotPolicy(text: string, origin: URL) {
+  const groups: { agents: string[]; rules: Rule[] }[] = [];
+  const maps = new Set<string>();
+  let group: (typeof groups)[number] | undefined;
+  let previousAgent = false;
+  if (/<(?:!doctype|html|body)\b/i.test(text)) throw Error();
+  const lines = text.split(/[\r\n]/);
+  if (lines.length > 10_000) throw Error();
+  for (const line of lines) {
+    const clean = line.split("#", 1)[0]!.trim();
+    if (!clean) continue;
+    const colon = clean.indexOf(":");
+    if (colon < 0) throw Error();
+    const key = clean.slice(0, colon).trim().toLowerCase();
+    const value = clean.slice(colon + 1).trim();
+    if (key === "user-agent") {
+      if (!previousAgent) {
+        group = { agents: [], rules: [] };
+        groups.push(group);
+      }
+      group!.agents.push(value.toLowerCase());
+    } else if (key === "sitemap" && maps.size < 3) {
+      const url = local(value, origin, "sitemap");
+      if (url) maps.add(url.href);
+    } else if ((key === "disallow" || key === "allow") && value) {
+      if (!group || value.length > 2048) throw Error();
+      const pattern = decodeURI(value);
+      if (!pattern.startsWith("/") && !pattern.startsWith("*")) throw Error();
+      group.rules.push({ allow: key === "allow", length: pattern.length, matches: matcher(pattern) });
+    }
+    previousAgent = key === "user-agent";
+  }
+  const exact = groups.filter(g => g.agents.includes("agentready"));
+  const rules = (exact.length ? exact : groups.filter(g => g.agents.includes("*"))).flatMap(g => g.rules);
+  if (rules.length > 2000) throw Error();
+  rules.sort((a, b) => b.length - a.length || Number(b.allow) - Number(a.allow));
+  return {
+    maps: [...maps],
+    allows(url: URL) {
+      const path = decodeURI(url.pathname);
+      return rules.find(rule => rule.matches(path))?.allow ?? true;
+    },
+  };
+}
+
+/** Read only direct <loc> entries. Ignore extension data such as images. */
+export function sitemapLinks(body: string, base: URL) {
+  const parser = new SaxesParser({ xmlns: true });
+  const stack: string[] = [];
+  const maps = new Set<string>();
+  const pages = new Set<string>();
+  let text = "";
+  parser.on("doctype", () => { throw Error(); });
+  parser.on("opentag", tag => {
+    if (stack.length > 20) throw Error();
+    stack.push(tag.local);
+    text = "";
+  });
+  const append = (value: string) => { if (text.length <= 1024) text += value; };
+  parser.on("text", append);
+  parser.on("cdata", append);
+  parser.on("closetag", () => {
+    if (stack.length === 3 && stack[2] === "loc") {
+      if (stack[0] === "urlset" && stack[1] === "url" && pages.size < 500) {
+        const url = local(text.trim(), base);
+        if (url) pages.add(url.href);
+      } else if (stack[0] === "sitemapindex" && stack[1] === "sitemap" && maps.size < 50) {
+        const url = local(text.trim(), base, "sitemap");
+        if (url) maps.add(url.href);
+      }
+    }
+    stack.pop();
+    text = "";
+  });
+  parser.write(body).close();
+  return { maps: [...maps], pages: [...pages] };
+}
+
+export function discover(html: string, page: URL) {
+  const tree = unified().use(rehypeParse).parse(html) as HastNode;
+  const links = new Set<string>();
+  let base: URL | undefined = page;
+  let canonical: string | undefined;
+  let noindex = false, nofollow = false, count = 0;
+  function walk(node: HastNode, depth: number): string {
+    if (++count > 25_000 || depth > 64) throw Error();
+    const tag = node.tagName ?? "";
+    const p = node.properties ?? {};
+    if (tag === "meta" && /^(?:robots|agentready)$/i.test(String(p.name))) {
+      noindex ||= /\b(?:noindex|none)\b/i.test(String(p.content));
+      nofollow ||= /\b(?:nofollow|none)\b/i.test(String(p.content));
+    }
+    if (tag === "base" && typeof p.href === "string") base = local(p.href, page);
+    if (tag === "link" && /\bcanonical\b/i.test(String(p.rel)) && typeof p.href === "string" && base)
+      canonical = local(p.href, base)?.href;
+    if (["template", "script", "style", "noscript", "iframe", "svg"].includes(tag) ||
+        p.hidden !== undefined || p.ariaHidden === true || p.ariaHidden === "true") return "";
+    if (node.type === "text") return node.value?.slice(0, 100) ?? "";
+    let label = "";
+    for (const child of node.children ?? []) {
+      const part = walk(child, depth + 1);
+      if (label.length < 100) label += part;
+    }
+    if (tag === "a" && typeof p.href === "string" && links.size < 500 && base &&
+        p.download === undefined && p.onClick === undefined && !p.href.startsWith("#") &&
+        !/\b(?:nofollow|sponsored|ugc)\b/i.test(String(p.rel)) &&
+        !/^\s*(?:buy|order|reserve|book|pay|purchase|checkout|schedule|add to cart|request a quote)\b/i.test(label)) {
+      const url = local(p.href, base);
+      if (url) links.add(url.href);
+    }
+    return label.slice(0, 100);
+  }
+  walk(tree, 0);
+  return { canonical, noindex, links: nofollow ? [] : [...links] };
+}
+
+// Prefer detail pages, then category/pricing pages, then other landing pages.
+// Cycle through each category once before taking another page of the same kind.
+export function rankCandidates(candidates: string[], sampled: string[] = []): string[] {
+  const counts = new Map<string, number>();
+  const position = (href: string) => {
+    const path = new URL(href).pathname.toLowerCase().replace(/\/$/, "");
+    const editorial = /\/(?:docs?|documentation|library|blog|help|support|resources|compare|guides?|articles?|tutorials?)(?:\/|$)/.test(path);
+    const detail = /\/(?:products?|services?|offers?|plans?|items?|shop|store|catalog|marketplace|p)\//.test(path);
+    const category = /\/(?:products?|services?|offers?|plans?|items?|shop|store|catalog|marketplace|consulting|pricing|prices|categories|collections?)(?:[/.]|$)/.test(path);
+    const landing = /\/(?:for|solutions|industries|use-cases)\//.test(path) ||
+      /(?:-|\/)(?:services?|solutions?|products?|commerce|store|shop|studio|agency|platform|hosting|subscriptions?)$/.test(path);
+    const rank = editorial ? 5 : detail ? 0 : category ? 1 : landing ? 2 : path.lastIndexOf("/") === 0 ? 3 : 4;
+    const key = rank + path.slice(0, path.lastIndexOf("/"));
+    const round = counts.get(key) ?? 0;
+    counts.set(key, round + 1);
+    return { href, rank, round };
+  };
+  sampled.forEach(position);
+  return candidates.sort().map(position)
+    .sort((a, b) => a.rank - b.rank || a.round - b.round)
+    .map(item => item.href);
+}

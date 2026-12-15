@@ -25,6 +25,8 @@ import { publicFetch, type Fetcher } from "./fetcher.js";
 import { stellarFirmLinks } from "./listing.js";
 import { type NexusConfig, nexusFromEnv, streamChat } from "./nexus.js";
 import { type ScanResult, scanWebsite } from "./scan.js";
+import { createSiteScanner, parseSiteRequest, SiteError } from "./site-scan.js";
+import { configuredStore, type SiteStore } from "./site-store.js";
 
 const PUBLIC = fileURLToPath(new URL("../public/", import.meta.url));
 const TYPES: Record<string, string> = {
@@ -38,6 +40,7 @@ const TYPES: Record<string, string> = {
 const STATIC = new Map([
   ["/", "index.html"],
   ["/app.js", "app.js"],
+  ["/site-scan.js", "site-scan.js"],
   ["/request", "request/index.html"],
   ["/request/", "request/index.html"],
   ["/service-terms", "service-terms/index.html"],
@@ -119,6 +122,7 @@ function compact(events: readonly unknown[]): unknown[] {
 
 export interface AppOptions {
   readonly fetcher?: Fetcher;
+  readonly siteStore?: SiteStore | null;
   readonly nexus?: NexusConfig | null;
   readonly reviewPolicy?: ReviewPolicy | null;
   readonly trustProxy?: boolean;
@@ -127,8 +131,8 @@ export interface AppOptions {
 }
 
 /**
- * The spend guard. Every paid Nexus call comes from a generation, so the caps
- * are on generations: a few per visitor, a ceiling for everyone together, a
+ * Draft generation has its own limits. Site ranking uses a separate shared
+ * budget in site-scan.ts. Drafts have per-visitor limits, a shared ceiling, a
  * cap on how many run at once, and a six-hour cache for checked drafts from
  * identical public evidence. The counts live in memory, so each running instance
  * keeps its own; the hard stop is the spending limit on the Nexus account.
@@ -155,6 +159,11 @@ export function budgetFromEnv() {
 export function createApp(options: AppOptions = {}) {
   const fetcher = options.fetcher ?? publicFetch;
   const nexus = options.nexus === undefined ? nexusFromEnv() : options.nexus;
+  const siteScan = createSiteScanner({
+    fetcher, nexus, store: options.siteStore === undefined ? configuredStore() : options.siteStore,
+    dailyReviews: Math.min(150, Math.floor(envNumber("SITE_NEXUS_DAILY_LIMIT", 150))),
+  });
+  let activeSites = 0;
   const verifyRelease = createReviewGate(options.reviewPolicy === undefined ? reviewPolicyFromEnv() : options.reviewPolicy);
   const allow = createLimiter({
     scan: LIMITS.scanPerClient,
@@ -313,6 +322,44 @@ export function createApp(options: AppOptions = {}) {
           model: nexus?.model ?? null,
           artifacts: ARTIFACTS,
         });
+        return;
+      }
+      if (url.pathname === "/api/site-scan") {
+        response.setHeader("cache-control", "no-store");
+        if (request.method !== "POST") { json(response, 405, { error: "Use POST." }); return; }
+        if (request.headers["content-type"]?.split(";")[0]?.trim() !== "application/json") {
+          json(response, 415, { error: "Use application/json." }); return;
+        }
+        if (!allowScan(request, response)) return;
+        let input: ReturnType<typeof parseSiteRequest>;
+        try {
+          input = parseSiteRequest(strictJson((await readBytes(request, 4096)).toString("utf8")));
+        } catch (error) {
+          if (error instanceof SiteError) json(response, error.status, { error: error.message });
+          else json(response, 400, { error: "Invalid or oversized JSON." });
+          return;
+        }
+        if (activeSites >= 4) { json(response, 429, { error: "The website checker is busy. Try again shortly." }); return; }
+        const streaming = request.headers.accept?.includes("application/x-ndjson");
+        const abort = new AbortController();
+        response.once("close", () => abort.abort());
+        const send = (payload: object) => {
+          if (response.destroyed || response.writableEnded) return;
+          if (!response.headersSent) response.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8" });
+          response.write(JSON.stringify(payload) + "\n");
+        };
+        activeSites++;
+        try {
+          const report = await siteScan(input, client(request), abort.signal, streaming
+            ? (checked, total) => send({ type: "progress", checked, total }) : undefined);
+          if (streaming) { send({ type: "result", report }); response.end(); }
+          else json(response, 200, report);
+        } catch (error) {
+          if (abort.signal.aborted) return;
+          const detail = error instanceof SiteError ? error : new SiteError(503, "Please try again later.");
+          if (response.headersSent) { send({ type: "error", error: detail.message }); response.end(); }
+          else json(response, detail.status, { error: detail.message });
+        } finally { activeSites--; }
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/scan") {

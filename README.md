@@ -4,6 +4,14 @@ Make your company easy for AI agents to find and your services easy to buy. Agen
 
 [Check a public page](https://agent-ready-phi-one.vercel.app/#scanner) · [Review code locally](https://agent-ready-phi-one.vercel.app/#code-review) · [Watch the buyer and seller walkthrough](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view)
 
+## Check up to 20 pages free
+
+Choose **Up to 20 pages**, enter a public website you can review and select **Check site**. Agent Ready looks first for the homepage and product, pricing and service pages. It groups issues across pages and lists evidence, skipped URLs and retest steps. Download the JSON report or choose **Retest this page** for a fresh single-page check.
+
+The sample stays fixed for 24 hours. Optional Nexus reviewers rank fixes using only issue codes, severity and page counts. The scan works without this option. [Read about caching, limits and model costs](docs/site-scan-plan.md).
+
+For 21–100 public pages, [request a US$149 catalog review](https://agent-ready-phi-one.vercel.app/request/). An engineer recommends up to three fixes and retests up to 20 pages once within 14 days. Larger reviews and implementation are available by quote.
+
 ## Check a service
 
 1. Enter one public HTTPS service page. The offer report shows which facts agree and where an agent would stop. The technical score covers separate discovery checks.
@@ -91,7 +99,7 @@ An optional Agent Card must match a separately trusted fingerprint, the origin a
 
 ## Check a public URL
 
-The hosted scanner reads a public HTTPS page, discovery files, an A2A Agent Card and the first 12 same-site scripts. It reports page structure, crawler access and named WebMCP tools. A declared tool or interface still needs a live test. The scanner never executes page scripts or calls an advertised agent.
+The single-page scanner reads a public HTTPS page, discovery files, an A2A Agent Card and the first 12 same-site scripts. It reports page structure, crawler access and named WebMCP tools. A declared tool or interface still needs a live test. The scanner never executes page scripts or calls an advertised agent.
 
 The scan and workshop work without a model key. Optional hosted generation sends selected public site information to Fireworks Nexus and can incur charges. By default it suggests missing `llms.txt` and WebMCP drafts. Agent Card templates and marketplace descriptions require an explicit choice. Review each draft before using it. Failed drafts stay out of downloads.
 
@@ -126,6 +134,7 @@ node dist/cli.js fix https://example.com --only llms,webmcp --out out
 
 | Interface | Behavior |
 | --- | --- |
+| `POST /api/site-scan` | Send `{"url":"https://example.com/","nexus":false}` as JSON. Set `nexus` to true only with consent. The default response is JSON. Request `application/x-ndjson` for progress and the final report. |
 | `GET /api/scan?url=…` | Returns the report, evidence hash, Markdown plan and links. Add `&refresh=1` for a fresh scan. |
 | `POST /api/generate` | Streams server-sent events. Supply `url`, the reviewed `evidenceHash` and an optional nonempty `only` array drawn from `llms`, `webmcp`, `agent-card` and `listing`. A changed hash requires another review. |
 | `GET /api/status` | Lists available draft types and model availability. |
@@ -141,9 +150,11 @@ Copy [.env.example](.env.example) to `.env` to change server settings. Keep keys
 | `NEXUS_API_KEY`, `NEXUS_MODEL` | Optional generation key and model. The model defaults to `auto`. |
 | `PORT`, `TRUST_PROXY` | Port 8787. Only enable proxy headers behind a trusted proxy. |
 | `STELLARFIRM_URL` | Base for optional listing and installation links. |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Dedicated Upstash Redis store for production site scans. Local development uses memory when unset. |
+| `SITE_NEXUS_DAILY_LIMIT` | Maximum paid site reviews per 24 hours across instances, from 0 to 150. Default 150. Set to 0 to suspend new calls. |
 | `GENERATE_HOURLY_LIMIT`, `GENERATE_DAILY_LIMIT` | 30 and 150 generation requests per server instance. |
 
-Each instance limits a visitor to 20 scans per 10 minutes and three generations per hour. It allows up to four concurrent generations. Eligible scan results stay in memory for up to 10 minutes. Successful draft batches can be reused for six hours when the page, evidence, selection and model match. The server skips external generation for private or noindex pages. Configure a provider spending limit across instances.
+Each instance limits a visitor to 20 scans per 10 minutes and three generations per hour. It allows up to four concurrent generations. Eligible single-page scan results stay in memory for up to 10 minutes. Successful draft batches can be reused for six hours when the page, evidence, selection and model match. The server skips external generation for private or noindex pages. Configure a provider spending limit across instances.
 
 On Vercel, [vercel.json](vercel.json) serves `public/` and routes API calls to [api/index.js](api/index.js). Set any optional generation credentials in the deployment environment.
 

@@ -22,6 +22,26 @@ export interface CommerceReport {
   blockers: string[];
 }
 
+// Optional static audit context for a site scan. Never expose unverified prices
+// or links as buyer offers, even if both sources can be read independently.
+export interface CommerceDiagnostics {
+  evidenceHash?: string;
+  title?: string;
+  hasItems?: boolean;
+  hasBuyerLinks?: boolean;
+  skipped?: string;
+  duplicateIds?: boolean;
+  offers: Array<{
+    identity: boolean;
+    sellerConflict: boolean;
+    priceConflict?: string;
+    quote: boolean;
+    route: "conflict" | "unclear" | "matched";
+    terms: boolean;
+    availabilityConcern: boolean;
+  }>;
+}
+
 type Entity = Record<string, unknown>;
 interface Block {
   id: unknown;
@@ -60,6 +80,7 @@ function readPage(html: string) {
   const blocks: Block[] = [];
   const headings: string[] = [];
   const links: Block["links"] = [];
+  let title = "";
   let base = false;
   let noindex = false;
   let count = 0;
@@ -67,6 +88,7 @@ function readPage(html: string) {
     if (++count > 25_000 || depth > 64) throw Error();
     const tag = node.tagName ?? "";
     const p = node.properties ?? {};
+    if (tag === "title" && !title) title = field(node.children?.[0]?.value, 100);
     if (tag === "base" && p.href !== undefined) base = true;
     if (tag === "meta" && /^robots$/i.test(String(p.name)) && /\b(?:noindex|none)\b/i.test(String(p.content))) noindex = true;
     if (tag === "script" && String(p.type).toLowerCase() === "application/ld+json" && !p.src) {
@@ -109,7 +131,7 @@ function readPage(html: string) {
     }
   }
   for (const script of scripts) collect(script, 0, false);
-  return { graph, visible, blocks, ids, anchorText, base, noindex };
+  return { graph, visible, blocks, ids, anchorText, base, noindex, title, links, scripts };
 }
 
 type Page = ReturnType<typeof readPage>;
@@ -147,7 +169,7 @@ function specificTarget(offer: CommerceOffer, offers: CommerceOffer[]) {
   return !offers.some(other => other !== offer && (slug(other.id) === target || slug(other.name) === target));
 }
 
-function amount(offer: Entity, visible: string, prices: RegExpMatchArray[]) {
+function amount(offer: Entity, visible: string, prices: RegExpMatchArray[], audit?: CommerceDiagnostics["offers"][number]) {
   if (!["number", "string"].includes(typeof offer.price) || typeof offer.priceCurrency !== "string") return null;
   // A rate or a deposit is not the final amount a buyer can compare to a limit.
   if (offer.priceSpecification || offer.eligibleQuantity || offer.billingDuration ||
@@ -159,20 +181,44 @@ function amount(offer: Entity, visible: string, prices: RegExpMatchArray[]) {
       /[$€£¥]|\b(?:from|starting at|as low as|minimum|approx|range|up to)\s+(?:[a-z]{3}\s*)?\d|\d\s*(?:[+–—-]|\bto\b)/i.test(visible))
     return null;
   const one = prices[0];
-  if (prices.length !== 1 || !one || (one[1] ?? one[4]) !== currency || Number(one[2] ?? one[3]) !== Number(price)) return null;
+  if (prices.length !== 1 || !one) return null;
+  const shownCode = one[1] ?? one[4] ?? "";
+  const shownPrice = one[2] ?? one[3] ?? "";
+  if (shownCode !== currency || Number(shownPrice) !== Number(price)) {
+    // Unknown formats, rates and ranges are unconfirmed, not evidence of a conflict.
+    if (audit && currencies.has(shownCode) && /^(?:0|[1-9]\d{0,6})(?:\.\d{1,3})?$/.test(shownPrice)
+        && price.length <= 11 && !/\d{8}/.test(price)) {
+      audit.priceConflict = `Visible ${shownCode} ${shownPrice}, JSON-LD ${currency} ${price}.`;
+    }
+    return null;
+  }
   return { price, currency };
 }
 
 const blocked = (reason: string): CommerceReport => ({ company: null, offers: [], blockers: [reason] });
-export function inspectCommerce(html: string, pageUrl: string): CommerceReport {
+export function inspectCommerce(html: string, pageUrl: string, audit?: CommerceDiagnostics): CommerceReport {
   let base: URL;
   let page: Page;
   try {
     base = checkedUrl(pageUrl);
-    if (html.length > 512_000) throw Error();
+    if (html.length > (audit ? 1536 * 1024 : 512_000)) throw Error();
     page = readPage(html);
-  } catch { return blocked("Supply a bounded public HTML page at a plain HTTPS address."); }
-  if (page.noindex) return blocked("Choose a public, indexable business page.");
+  } catch {
+    if (audit) audit.skipped = "The page exceeds the parser limits or could not be read.";
+    return blocked("Supply a bounded public HTML page at a plain HTTPS address.");
+  }
+  if (page.noindex) {
+    if (audit) audit.skipped = "The page requests no indexing.";
+    return blocked("Choose a public, indexable business page.");
+  }
+  if (audit) {
+    // Include visible prices, terms, links and all structured facts. Ignore
+    // volatile hydration scripts, request IDs and nonces on unrelated assets.
+    audit.evidenceHash = digest([page.visible, page.base, page.links, page.scripts]);
+    audit.title = page.title;
+    audit.hasBuyerLinks = page.links.some(link => typeof link.href === "string" && link.href &&
+      /^(?:buy|purchase|order|book|schedule|reserve|add to cart|request a quote|get a quote|quote|check ?out)\b/i.test(link.label));
+  }
 
   const definitions = new Map<string, Entity>();
   function key(value: unknown) {
@@ -182,7 +228,10 @@ export function inspectCommerce(html: string, pageUrl: string): CommerceReport {
   for (const entry of page.graph) {
     const id = key(entry["@id"]);
     if (!id || !entry["@type"]) continue;
-    if (definitions.has(id)) return blocked("Use a unique JSON-LD identifier for each definition.");
+    if (definitions.has(id)) {
+      if (audit) audit.duplicateIds = true;
+      return blocked("Use a unique JSON-LD identifier for each definition.");
+    }
     definitions.set(id, entry);
   }
   const resolve = (value: unknown) => object(value) ? definitions.get(key(value["@id"])) ?? value : undefined;
@@ -195,9 +244,13 @@ export function inspectCommerce(html: string, pageUrl: string): CommerceReport {
   if (!company) blockers.push("Match one visible company name to an Organization or LocalBusiness.");
 
   const items = page.graph.filter(node => hasType(node, "Service", "Product"));
+  if (audit) audit.hasItems = items.length > 0;
   const offers: CommerceOffer[] = [];
   const entries = page.graph.filter(node => hasType(node, "Offer"));
-  if (entries.length > 30) return blocked("Limit this page to 30 offers or fewer.");
+  if (entries.length > 30) {
+    if (audit) audit.skipped = "The page exceeds the limit of 30 structured offers.";
+    return blocked("Limit this page to 30 offers or fewer.");
+  }
   for (const offer of entries) {
     const owners = items.filter(item => list(item.offers).some(link => resolve(link) === offer));
     const linked = resolve(offer.itemOffered);
@@ -205,7 +258,8 @@ export function inspectCommerce(html: string, pageUrl: string): CommerceReport {
     const item = owners.length === 1 ? owners[0] : undefined;
     const issues: string[] = [];
     if (!item || (offer.itemOffered && item !== linked)) issues.push("Associate this offer with one product or service.");
-    if ([offer.seller, item?.provider].some(ref => ref !== undefined && !companies.includes(resolve(ref)!)))
+    const sellerConflict = [offer.seller, item?.provider].some(ref => ref !== undefined && !companies.includes(resolve(ref)!));
+    if (sellerConflict)
       issues.push("Verify that the seller and provider match the company.");
     const title = field(item?.name ?? offer.name, 100);
     const description = field(item?.description ?? offer.description, 360);
@@ -233,26 +287,39 @@ export function inspectCommerce(html: string, pageUrl: string): CommerceReport {
     const target = destination(offer.url, base, page);
     const actions = links.map(link => ({ action: actionFor(link.label, title), href: link.href }))
       .filter(link => link.action);
-    const handoff = actions.length === 1 && target && target !== shownTerms &&
-      destination(actions[0]!.href, base, page) === target ? actions[0]!.action : null;
+    const actionUrl = actions.length === 1 ? destination(actions[0]!.href, base, page) : null;
+    const handoff = target && target !== shownTerms && actionUrl === target ? actions[0]!.action : null;
     if (!handoff) issues.push("Match one visible booking, checkout or quote link to the same-site offer URL.");
     const prices = [...body.matchAll(amounts)];
-    const money = amount(offer, body, prices);
     const quote = handoff === "quote" && offer.price === undefined && offer.priceCurrency === undefined &&
       /\b(?:price on request|request a quote|get a quote)\b/i.test(body) && !prices.length && !/[$€£¥]/.test(body);
+    const availabilityConcern = offer.availability !== undefined && (typeof offer.availability !== "string" ||
+        !/^(?:https?:\/\/schema\.org\/)?(?:InStock|OnlineOnly|LimitedAvailability)$/.test(offer.availability));
+    const detail: CommerceDiagnostics["offers"][number] | undefined = audit && {
+      identity: !!(id && item && block && (!offer.itemOffered || linked === item)),
+      sellerConflict, quote, availabilityConcern, terms: !!shownTerms && (!anchor || !!termsHash),
+      route: handoff ? "matched" : target && actionUrl && target !== actionUrl ? "conflict" : "unclear",
+    };
+    if (detail) audit?.offers.push(detail);
+    const money = amount(offer, body, prices, detail);
     if (!money && !quote) issues.push("Show one matching fixed price and currency, or mark this as a quote.");
-    if (offer.availability !== undefined && (typeof offer.availability !== "string" ||
-        !/^(?:https?:\/\/schema\.org\/)?(?:InStock|OnlineOnly|LimitedAvailability)$/.test(offer.availability)))
+    if (availabilityConcern)
       issues.push("Confirm availability before offering a next step.");
     offers.push({ id: id || "offer-" + (offers.length + 1), name: block ? title : "Unverified offer",
       description: scope, price: money?.price ?? null, currency: money?.currency ?? null, terms: shownTerms, termsHash,
       action: handoff, url: target, blockers: issues });
   }
   if (!offers.length) blockers.push("Add a Schema.org Offer linked to a Product or Service.");
-  for (const offer of offers) {
-    if (offer.url && !specificTarget(offer, offers)) offer.blockers.push("Use a destination specific to this offer.");
-    if (offers.some(other => other !== offer && (other.id === offer.id || (offer.url && other.url === offer.url))))
+  for (const [index, offer] of offers.entries()) {
+    const detail = audit?.offers[index];
+    if (offer.url && !specificTarget(offer, offers)) {
+      offer.blockers.push("Use a destination specific to this offer.");
+      if (detail) detail.route = "unclear";
+    }
+    if (offers.some(other => other !== offer && (other.id === offer.id || (offer.url && other.url === offer.url)))) {
       offer.blockers.push("Use a distinct identifier and destination for each offer.");
+      if (detail) detail.identity = false;
+    }
   }
   for (const offer of offers) {
     if (blockers.length || offer.blockers.length) offer.action = offer.url = null;
