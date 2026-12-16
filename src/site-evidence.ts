@@ -1,4 +1,4 @@
-import { inspectCommerce, type CommerceDiagnostics } from "./commerce.js";
+import { inspectCommerce, type CommerceDiagnostics, type PageFacts } from "./commerce.js";
 import { checkedUrl, digest } from "./core/card.js";
 
 export interface SitePage {
@@ -10,15 +10,47 @@ export interface SitePage {
   evidence: string[];
 }
 
+export interface SiteSnippet {
+  file: string;
+  lang: "html" | "json" | "text" | "xml";
+  code: string;
+  where: string;
+}
+
+export interface SummaryOffer {
+  name: string;
+  price: string | null;
+  currency: string | null;
+  action: "book" | "buy" | "quote" | null;
+}
+
+/** Public facts read from one page. Used to brief the reviewer and to prefill fixes. */
+export interface PageSummary {
+  url: string;
+  status: "checked" | "skipped";
+  reason?: string;
+  title: string;
+  description: string;
+  organization: string;
+  h1: string[];
+  h2: string[];
+  types: string[];
+  offers: SummaryOffer[];
+  links: PageFacts["links"];
+  notes: string[];
+  noindex: boolean;
+}
+
 export interface SiteFinding {
   id: string;
-  category: "catalog" | "journey";
+  category: "catalog" | "journey" | "discovery";
   severity: "high" | "medium" | "low";
   title: string;
   fix: string;
   retest: string;
   urls: string[];
   evidence: string[];
+  snippet?: SiteSnippet;
 }
 
 // Only these source-backed findings can be ranked by a reviewer. Keep the
@@ -77,13 +109,13 @@ const rules = {
 } satisfies Record<string, Omit<SiteFinding, "id" | "urls" | "evidence">>;
 
 type Rule = keyof typeof rules;
-type Source = { url: string; html?: string; reason?: string };
+type Source = { url: string; html?: string; reason?: string; notes?: string[]; noindex?: boolean };
 const rank = { high: 0, medium: 1, low: 2 };
 const catalogPath = /\/(?:products?|services?|offers?|plans?|items?|shop|store|catalog|pricing|prices|p)(?:[/.-]|$)/i;
 const itemPath = /\/(?:products?|services?|offers?|plans?|items?|p)\/[^/]+\/?$/i;
 
-function inspect(url: URL, html: string) {
-  const audit: CommerceDiagnostics = { offers: [] };
+function inspect(url: URL, html: string, ignoreNoindex: boolean) {
+  const audit: CommerceDiagnostics = { offers: [], ignoreNoindex };
   const report = inspectCommerce(html, url.href, audit);
   const notes = new Map<Rule, string>();
   const positive: string[] = [];
@@ -130,7 +162,7 @@ function inspect(url: URL, html: string) {
       positive.push(label + outcome + " matched in HTML and JSON-LD.");
     }
   }
-  return { audit, notes, positive, count: report.offers.length };
+  return { audit, notes, positive, count: report.offers.length, offers: report.offers };
 }
 
 /** Inspect only the bounded initial HTML. Keep source text out of the report.
@@ -138,33 +170,43 @@ function inspect(url: URL, html: string) {
  * check still fails, including changes to terms and unconfirmed destinations. */
 export function analyzeSite(inputs: Source[], deadline = Date.now() + 8_000) {
   const pages: SitePage[] = [];
+  const summaries: PageSummary[] = [];
   const sources: string[] = [];
   const grouped = new Map<Rule, SiteFinding>();
   const seen = new Set<string>();
-  for (const { url, html, reason } of inputs.slice(0, 20)) {
+  for (const { url, html, reason, notes: crawlNotes = [], noindex = false } of inputs.slice(0, 20)) {
     const address = checkedUrl(url);
     if (seen.has(address.href)) continue;
     seen.add(address.href);
     const page: SitePage = { url: address.href, title: "", offers: 0, status: "skipped", evidence: [] };
     pages.push(page);
+    const summary: PageSummary = {
+      url: page.url, status: "skipped", title: "", description: "", organization: "", h1: [], h2: [],
+      types: [], offers: [], links: [], notes: crawlNotes, noindex,
+    };
+    summaries.push(summary);
     if (reason || !html?.trim()) {
       page.reason = reason || "No public HTML was available.";
+      summary.reason = page.reason;
       continue;
     }
     if (Date.now() >= deadline) {
       page.reason = "The analysis time limit was reached.";
+      summary.reason = page.reason;
       continue;
     }
     let snapshot: ReturnType<typeof inspect>;
     try {
-      snapshot = inspect(address, html);
+      snapshot = inspect(address, html, noindex);
     } catch {
       page.reason = "The page could not be parsed.";
+      summary.reason = page.reason;
       continue;
     }
-    const { audit, notes, positive, count } = snapshot;
+    const { audit, notes, positive, count, offers } = snapshot;
     if (audit.skipped) {
       page.reason = audit.skipped;
+      summary.reason = page.reason;
       continue;
     }
     if (audit.evidenceHash) sources.push(audit.evidenceHash);
@@ -172,7 +214,30 @@ export function analyzeSite(inputs: Source[], deadline = Date.now() + 8_000) {
     page.title = audit.title && !/[a-z\d_-]{32}/i.test(audit.title) ? audit.title : "";
     page.offers = count;
     const entries = [...notes].sort(([a], [b]) => rank[rules[a].severity] - rank[rules[b].severity]);
-    page.evidence = [...entries.map(([, detail]) => detail), ...positive].slice(0, 5);
+    const flags = [
+      ...noindex ? ["The publisher marked this page noindex. Reported here, not skipped."] : [],
+      ...crawlNotes,
+      ...audit.capped ? ["Only the first 30 structured offers were reviewed."] : [],
+    ];
+    page.evidence = [...flags, ...entries.map(([, detail]) => detail), ...positive].slice(0, 6);
+    const facts = audit.facts;
+    summary.status = "checked";
+    summary.title = page.title;
+    summary.description = facts?.description ?? "";
+    summary.organization = facts?.organization ?? "";
+    summary.h1 = facts?.h1 ?? [];
+    summary.h2 = facts?.h2 ?? [];
+    summary.types = facts?.types ?? [];
+    summary.links = facts?.links ?? [];
+    summary.offers = [
+      ...offers.filter(offer => offer.name !== "Unverified offer")
+        .map(offer => ({ name: offer.name, price: offer.price, currency: offer.currency, action: offer.action })),
+    ];
+    for (const item of audit.catalog ?? []) {
+      if (summary.offers.length < 8 && !summary.offers.some(offer => offer.name === item.name))
+        summary.offers.push({ ...item, action: null });
+    }
+    summary.notes = [...flags];
     for (const [id, detail] of entries) {
       let finding = grouped.get(id);
       if (!finding) {
@@ -185,5 +250,5 @@ export function analyzeSite(inputs: Source[], deadline = Date.now() + 8_000) {
   }
   const findings = [...grouped.values()].sort((a, b) =>
     rank[a.severity] - rank[b.severity] || b.urls.length - a.urls.length || a.id.localeCompare(b.id, "en"));
-  return { pages, findings, evidenceHash: digest({ sources, pages, findings }) };
+  return { pages, findings, summaries, evidenceHash: digest({ sources, pages, findings }) };
 }

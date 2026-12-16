@@ -1,450 +1,264 @@
-import { fixtures, prepare, makeKit } from "./core.js";
-import { makeDraftEmail } from "../engineer-handoff.js";
+import { examples, topicAlias, hostOf, isStructured, sourceLabel, priceLabel, searchOffers, makeKit, makeZip, makeMailto, validEmail, kitFileName } from "./core.js";
 
 const $ = (id) => document.getElementById(id);
 const show = (id, on = true) => $(id).toggleAttribute("hidden", !on);
-const text = (id, value) => ($(id).textContent = value);
-const json = (value) => JSON.stringify(value, null, 2);
-let run = null;
+let current = null; // { page, kind, example, kit }
 let revision = 0;
-const ownerDraft = { goal: "", phrase: "" };
-const icons = {
-  shield: "M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5l8-3zm-4 10 3 3 5-6",
-  ok: "M20 6 9 17l-5-5",
-  save: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
-  warn: "M12 7v6m0 3h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
-};
-const icon = (key, size = 18) =>
-  `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
-function thumbnail(i, service) {
-  const bg = service ? "#e4edf3" : i ? "#f4e3cd" : "#e2efe2";
-  const boxes = i
-    ? '<path d="M8 19 24 10l20 9-16 10Z" fill="#d79551"/><path d="M8 19v14l20 10V29Z" fill="#ad6236"/><path d="M28 29v14l16-10V19Z" fill="#854d31"/><path d="M8 23l20 10 16-10" fill="none" stroke="#573526"/><path d="M15 15l21 10v13M34 14 18 24v14" fill="none" stroke="#f8d694" stroke-width="3"/>'
-    : '<path d="M9 19v14a17 8 0 0 0 34 0V19" fill="#23634e"/><ellipse cx="26" cy="19" rx="17" ry="8" fill="#45886b"/><ellipse cx="26" cy="19" rx="14" ry="6" fill="#174235"/><g fill="#bf7549">' +
-      [0, 1, 2, 3, 4, 5]
-        .map(
-          (j) => `<ellipse cx="${19 + 7 * (j % 3)}" cy="${16.5 + 5 * Math.floor(j / 3)}" rx="3.1" ry="2.1"/>`,
-        )
-        .join("") +
-      '</g><path d="M9 24a17 8 0 0 0 34 0" fill="none" stroke="#eeb578" stroke-width="2"/>';
-  return `<svg aria-hidden="true" width="52" height="52" viewBox="0 0 52 52"><rect width="52" height="52" fill="${bg}"/>${service ? '<g fill="none" stroke="#305675" stroke-width="2.2"><circle cx="26" cy="26" r="15"/><circle cx="26" cy="26" r="3"/><path d="M26 11v12m0 6v12M11 26h12m6 0h12M15 15l9 9m4 4 9 9M15 37l9-9m4-4 9-9"/></g>' : boxes}</svg>`;
+
+function el(tag, className, value) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (value !== undefined) node.textContent = value;
+  return node;
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function announce(message) { $("status").textContent = message; }
+
+function fail(message) {
+  show("loading", false);
+  for (const id of ["found", "try", "kit"]) show(id, false);
+  $("error").textContent = message;
+  show("error");
+  announce(message);
+  setBusy(false);
 }
 
-function add(parent, tag, value, cls = "") {
-  const element = document.createElement(tag);
-  element.className = cls;
-  element.textContent = value;
-  parent.append(element);
-  return element;
+function setBusy(on) {
+  $("go").disabled = on;
+  $("go").textContent = on ? "Looking…" : "Find my offers";
+  $("lookup").setAttribute("aria-busy", String(on));
 }
 
-function readInputs() {
-  const key = $("site").value;
-  const source =
-    key === "own"
-      ? {
-          html: $("source").value,
-          origin: $("origin").value.trim(),
-          card: $("card").value,
-          pin: $("pin").value.trim().toLowerCase(),
-          authorized: $("right").checked,
-          expectedTitles: $("empty").checked
-            ? []
-            : $("titles").value.trim()
-              ? $("titles")
-                  .value.split(/\r?\n/)
-                  .map((s) => s.trim())
-                  .filter(Boolean)
-              : undefined,
-        }
-      : fixtures[key];
-  return { ...source, key, goal: $("goal").value.trim(), phrase: $("phrase").value.trim() };
-}
-
-function reset() {
-  ++revision;
-  run = null;
-  show("review", false);
-  show("setup");
+function begin() {
   show("error", false);
-  show("input", false);
-  text("input", "");
-  $("inspect").setAttribute("aria-expanded", "false");
-  $("run").disabled = false;
-  $("run").innerHTML = 'Run agent <span aria-hidden="true">→</span>';
-  $("approve").checked = false;
-  approval();
+  for (const id of ["found", "try", "kit"]) show(id, false);
+  show("loading");
+  announce("Looking at your website…");
+  setBusy(true);
 }
 
-function selectSite(key) {
-  reset();
-  $("site").value = key;
-  const data = fixtures[key];
-  const own = key === "own";
-  show("custom", own);
-  show("expected", own);
-  $("goal").value = own ? ownerDraft.goal : data.goal;
-  $("phrase").value = own ? ownerDraft.phrase : data.phrase;
-  text("business", data.name);
-  text("snippet", data.snippet);
-  text("address", data.origin?.slice(8) ?? "Private local snapshot");
-  text("webdesc", data.web);
-  text("adesc", data.a2a);
-  show("palm", key === "palm" || key === "bad");
-  show("bike", key === "fix");
-  $("mini").dataset.site = key;
-  text(
-    "disclosure",
-    own ? "The workshop only reads the HTML you paste." : "This example uses fictional business details.",
-  );
+function entering(node) {
+  node.classList.remove("enter");
+  void node.offsetWidth; // restart the rise if it already ran
+  node.classList.add("enter");
+  return node;
 }
 
-function edit() {
-  reset();
-  window.scrollTo(0, 0);
-  $("intro").focus({ preventScroll: true });
+const OFFERS_SHOWN = 8;
+
+function renderOffers(page) {
+  const list = $("offers");
+  const more = $("more-offers");
+  list.replaceChildren();
+  page.offers.forEach((offer, index) => {
+    const li = entering(el("li", "offer"));
+    if (index >= OFFERS_SHOWN) li.hidden = true;
+    const main = el("div", "offer-main");
+    if (offer.url) {
+      const a = el("a", "offer-name", offer.name);
+      a.href = offer.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      main.append(a);
+    } else main.append(el("span", "offer-name", offer.name));
+    if (offer.description) main.append(el("p", "offer-desc", offer.description));
+    const side = el("div", "offer-side");
+    side.append(el("span", offer.price ? "price" : "price none", priceLabel(offer)));
+    side.append(el("span", isStructured(offer) ? "badge ok" : "badge warn", sourceLabel(offer)));
+    li.append(main, side);
+    list.append(li);
+  });
+  const extra = page.offers.length - OFFERS_SHOWN;
+  more.hidden = extra <= 0;
+  more.textContent = `Show all ${page.offers.length} offers`;
+  more.setAttribute("aria-expanded", "false");
 }
 
-function definitions(id, rows) {
-  $(id).replaceChildren();
-  for (const [label, detail] of rows) {
-    const row = add($(id), "div", "");
-    add(row, "dt", label);
-    add(row, "dd", detail);
+function render(page, { example = false, kind = "Product", query = "" } = {}) {
+  show("loading", false);
+  setBusy(false);
+  const host = hostOf(page);
+  const count = page.offers.length;
+  current = { page, kind, example };
+  $("found-title").textContent = count ? `Found ${plural(count, "offer")} on ${host}` : `No offers found on ${host}`;
+  show("example-note", example);
+  renderOffers(page);
+  const weak = page.offers.filter((o) => !isStructured(o)).length;
+  const warning = $("warning");
+  if (weak) {
+    warning.textContent = `Agents may miss ${weak === count ? (count === 1 ? "this one" : "these") : `${weak} of these`}: no structured data. The developer kit below adds it.`;
   }
-}
-
-function searchButton(parent, query, example = false) {
-  const button = add(parent, "button", example ? "Try “" + query + "”" : query, "sample");
-  button.type = "button";
-  button.onclick = () => {
-    $("query").value = query;
-    search(true);
-    $("query").focus({ preventScroll: true });
-    $("lookup").scrollIntoView({ block: "nearest" });
-  };
-}
-
-function fillEvidence(r) {
-  text(
-    "method",
-    r.wordForms
-      ? "The literal search missed a phrase. The kit checks common word forms and requires every word to appear in the same offer."
-      : "Every test passed with a literal search. The kit keeps that rule.",
-  );
-  $("measures").replaceChildren();
-  for (const test of r.tests) {
-    const tr = add($("measures"), "tr", "");
-    searchButton(add(tr, "td", ""), test.query);
-    for (const key of ["before", "after", "expected"]) add(tr, "td", test[key]);
-  }
-  text(
-    "limits",
-    "Both columns use the same local HTML. The kit also rejected an order parameter. These tests do not measure a live site.",
-  );
-  definitions(
-    "facts",
-    JSON.parse(r.files["evidence.json"]).fields.map((field) => [field.path, field.value]),
-  );
-  definitions("trace", r.log);
-  text(
-    "api",
-    "The test called " +
-      r.tool.name +
-      " directly. The exported script registers the tool in a browser with WebMCP support.",
-  );
-  text("raw", r.data.html + "\n\nAgent Card checks\n" + json(r.card));
-  definitions("fixes", r.priorities);
-  const names = Object.keys(r.files);
-  text("file-count", "Inspect " + names.length + " drafts");
-  $("artifact").replaceChildren(...names.map((name) => new Option(name, name)));
-  text("code", r.files[names[0]]);
-}
-
-function reviewKit(r, example) {
-  text(
-    "contents",
-    Object.keys(r.files).length +
-      " drafts and a test receipt. Your developer can inspect the code before installing it.",
-  );
-  const heading = {
-    matched: "Card fingerprint matched",
-    rejected: "Card excluded",
-    missing: "No Agent Card supplied",
-  }[r.card.status];
-  $("card-note").replaceChildren();
-  add($("card-note"), "strong", heading);
-  $("card-note").insertAdjacentHTML("beforeend", icon(r.card.status === "matched" ? "shield" : "warn"));
-  text(
-    "card-detail",
-    r.card.status === "matched"
-      ? "The website and skill match the saved card. The live endpoint is untested."
-      : r.card.status === "missing"
-        ? "The lookup works on its own. The kit leaves out the Agent-to-Agent link."
-        : r.card.reason,
-  );
-  text(
-    "approval-label",
-    "I checked the source and approve this " + (example ? "sample" : "local") + " export only.",
-  );
-  text("download", example ? "Download sample ZIP" : "Download ZIP");
-  $("download").insertAdjacentHTML("beforeend", icon("save"));
-}
-
-async function start() {
-  reset();
-  const token = revision;
-  const data = readInputs();
-  $("run").disabled = true;
-  text("run", "Checking offers…");
-  try {
-    if (!crypto.subtle) throw Error("Open the workshop over HTTPS or localhost to check file fingerprints.");
-    const next = await prepare(data);
-    if (token !== revision) return;
-    run = next;
-    const example = data.key !== "own";
-    const catalog = next.tool.name === "search_catalog";
-    text("label", "Owner review · " + (catalog ? "Products" : "Services"));
-    const sampleTitle = catalog ? "Compare gift box prices" : "Check repair services";
-    text(
-      "heading",
-      example && data.goal === fixtures[data.key].goal
-        ? sampleTitle
-        : catalog
-          ? "Check product details"
-          : "Check service details",
-    );
-    text("summary", data.goal);
-    text("company", next.site.name);
-    text(
-      "scope",
-      catalog
-        ? "Look up listed products. Stock and ordering are out of scope."
-        : "Find listed services. Customers still need to contact the business to book.",
-    );
-    text("scenarioLabel", example ? "Fictional example" : "Source website");
-    $("scenario").value = data.key;
-    $("query").value = next.phrase;
-    $("samples").replaceChildren();
-    for (const query of [next.phrase, next.missing]) searchButton($("samples"), query, true);
-    for (const d of $("review").querySelectorAll("details")) d.open = false;
-    fillEvidence(next);
-    reviewKit(next, next.data.fixture);
-    await search(false);
-    if (token !== revision) return;
-    show("setup", false);
-    show("review");
-    window.scrollTo(0, 0);
-    $("heading").focus({ preventScroll: true });
-  } catch (e) {
-    if (token !== revision) return;
-    reset();
-    text("error", e.message);
-    show("error");
-  }
-}
-
-function offer(parent, row) {
-  // Extract price formatting only for the two fixed examples. An owner's
-  // descriptions (including units, ranges and conditions) stay verbatim.
-  const sample = run.data.key !== "own";
-  const entry = add(parent, "div", "", sample ? "offer" : "offer plain");
-  if (sample) entry.insertAdjacentHTML("beforeend", thumbnail(run.rows.indexOf(row), row.type === "service"));
-  const detail = add(entry, "div", "");
-  add(detail, "h3", row.title);
-  const price = sample && row.details.match(/ (?:AED (\d+)( per box)?|Price on request)\.$/);
-  add(detail, "p", price ? row.details.slice(0, price.index) : row.details);
-  add(detail, "small", "Source · " + row.source);
-  if (!price) return;
-  if (!price[1]) {
-    add(entry, "div", "Price on request", "price quote");
+  show("warning", weak > 0);
+  const s = page.signals ?? {};
+  const bits = [];
+  if (s.llmsTxt !== undefined) bits.push(`llms.txt: ${s.llmsTxt ? "found" : "not found"}`);
+  if (s.sitemap !== undefined) bits.push(`Sitemap: ${s.sitemap ? "found" : "not found"}`);
+  $("signals").textContent = bits.join(" · ");
+  if (!count) {
+    const empty = el("li", "offer-empty", "We couldn't read any products or services from this page. Try the page that lists them, like /shop or /services. If your site loads products with JavaScript, an agent that doesn't run scripts won't see them either.");
+    const scope = el("p", "offer-empty one-page", "We only read this one page. Products may be loaded by scripts or live on other pages — run a full check on the home page. ");
+    const full = el("a", "", "Run a full check");
+    full.id = "full-check";
+    full.href = `/?url=${encodeURIComponent(page.url || "")}`;
+    scope.append(full);
+    empty.append(scope);
+    $("offers").replaceChildren(empty);
+    show("found");
+    show("try", false);
+    show("kit", false);
+    announce("No offers found.");
     return;
   }
-  const amount = add(entry, "div", "", "price");
-  add(amount, "span", "AED ");
-  amount.append(price[1]);
-  if (price[2]) add(amount, "em", price[2].trim());
+  entering($("found"));
+  show("found");
+  show("try");
+  const first = page.offers[0].name.toLowerCase().split(/\s+/).slice(0, 3).join(" ");
+  $("query").placeholder = example ? examples[example].query : first;
+  $("query").value = query;
+  show("results", false);
+  show("nothing", false);
+  const kit = makeKit(page, kind);
+  current.kit = kit;
+  $("jsonld").textContent = kit.jsonld;
+  $("llms").textContent = kit.llms;
+  $("kit-status").textContent = "";
+  show("kit");
+  announce(`Found ${plural(count, "offer")} on ${host}.`);
+  if (query) runSearch();
 }
 
-function invalidateSearch() {
-  ++revision;
-  $("approve").checked = false;
-  $("approve").disabled = true;
-  approval();
-  text("results", "Run the search to check this phrase.");
+function resultItem({ offer, reason, note }) {
+  const li = entering(el("li", "result"));
+  const head = el("div", "result-head");
+  head.append(el("span", "result-name", offer.name), el("span", offer.price ? "price" : "price none", priceLabel(offer)));
+  li.append(head, el("p", "reason", reason));
+  if (note) li.append(el("p", "text-only", note));
+  return li;
 }
 
-async function search(manual) {
-  if (!run) return;
-  if (manual) invalidateSearch();
-  const token = revision;
+function runSearch() {
+  if (!current) return;
   const query = $("query").value.trim();
-  if (!query) {
-    text("results", "Enter a product or service name.");
-    $("query").focus();
+  const out = searchOffers(query, current.page.offers);
+  const note = $("nothing");
+  if (out.empty) {
+    show("results", false);
+    note.textContent = "Type a few words a customer would use, like a product name.";
+    show("nothing");
     return;
   }
+  $("returned").replaceChildren(...out.returned.map(resultItem));
+  $("missed").replaceChildren(...out.missed.map(resultItem));
+  if (!out.returned.length) $("returned").append(el("li", "none", "Nothing."));
+  if (!out.missed.length) $("missed").append(el("li", "none", "Nothing that matches."));
+  show("results");
+  const parts = [];
+  if (!out.returned.length && !out.missed.length) parts.push(`Nothing on this page matches “${query}”. A customer asking this would find no offers.`);
+  if (out.others) parts.push(`${plural(out.others, "other offer")} didn't match.`);
+  note.textContent = parts.join(" ");
+  show("nothing", parts.length > 0);
+  announce(`${plural(out.returned.length, "offer")} returned, ${out.missed.length} missed.`);
+}
+
+async function lookup(raw) {
+  const value = raw.trim();
+  if (!value) {
+    fail("Enter your website address, like https://your-site.com.");
+    $("url").focus();
+    return;
+  }
+  const mine = ++revision;
+  begin();
+  let response;
   try {
-    const [before, after] = await Promise.all([run.baseline.execute({ query }), run.tool.execute({ query })]);
-    if (token !== revision) return;
-    const a = before.matches.length,
-      b = after.matches.length;
-    const message = !b
-      ? "No matching offer on this page."
-      : a === b
-        ? "Found " + b + (b === 1 ? " match" : " matches") + " in the source."
-        : "Found " +
-          b +
-          (b === 1 ? " offer" : " offers") +
-          " using word forms. The exact phrase matched " +
-          a +
-          ".";
-    const results = $("results");
-    results.replaceChildren();
-    const finding = add(results, "div", "", "finding" + (b ? "" : " caution") + (manual ? " enter" : ""));
-    finding.insertAdjacentHTML("beforeend", icon(b ? "ok" : "warn"));
-    add(finding, "span", message);
-    if (run.site.skipped)
-      add(
-        results,
-        "div",
-        "Excluded " +
-          run.site.skipped +
-          (run.site.skipped === 1 ? " article." : " articles.") +
-          " Check for hidden content, duplicate titles or missing details before sharing.",
-        "finding caution",
-      );
-    const facts = add(results, "div", "", "facts");
-    for (const row of after.matches) offer(facts, row);
-    if (manual) run.manualCheck = { time: new Date().toISOString(), before: a, after: b };
-    $("approve").disabled = false;
-    approval();
-  } catch (error) {
-    if (token === revision) text("results", error.message);
-  }
-}
-
-function hideEmail() {
-  show("email-panel", false);
-  $("email-engineer").setAttribute("aria-expanded", "false");
-  text("email-preview", "");
-  $("open-email").href = "mailto:";
-}
-
-function approval() {
-  const yes = !!run && $("approve").checked && !$("approve").disabled;
-  $("download").disabled = !yes;
-  $("email-engineer").disabled = !yes;
-  if (!yes) hideEmail();
-  text("gate", yes ? "Approved" : "Pending");
-  text("receipt", yes ? "Approved for this download only." : "Nothing is sent or published.");
-}
-
-async function download(email) {
-  if (!run || $("download").disabled || !$("approve").checked) return;
-  const token = revision;
-  const kit = makeKit(run);
-  const blob = email ? await makeDraftEmail(kit) : kit.archive;
-  if (token !== revision || !$("approve").checked) return;
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = email ? kit.name.replace(/\.zip$/, ".eml") : kit.name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-  $("approve").checked = false;
-  ++revision;
-  approval();
-  text("gate", email ? "Draft created" : "ZIP created");
-  text(
-    "receipt",
-    email
-      ? "Email draft requested with the ZIP attached. Nothing was sent."
-      : "ZIP requested with the receipt included. Nothing was published.",
-  );
-}
-
-$("email-engineer").onclick = () => {
-  if (!$("email-panel").hidden) {
-    hideEmail();
+    response = await fetch(`/api/page?url=${encodeURIComponent(value)}`, { headers: { accept: "application/json" } });
+  } catch {
+    if (mine === revision) fail("We couldn't reach that site. Check the address and try again.");
     return;
   }
-  if (!run || $("download").disabled) return;
-  const { subject, body } = makeKit(run);
-  text("email-preview", subject + "\n\n" + body);
-  $("open-email").href =
-    "mailto:?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
-  $("email-engineer").setAttribute("aria-expanded", "true");
-  show("email-panel");
-  $("email-preview").focus();
-};
-$("download").onclick = () => download(false);
-$("download-eml").onclick = () => download(true);
-$("approve").onchange = () => {
-  ++revision;
-  approval();
-};
-$("back").onclick = edit;
-$("inputs").oninput = (event) => {
-  if ($("site").value === "own" && ["goal", "phrase"].includes(event.target.id))
-    ownerDraft[event.target.id] = event.target.value;
-  if (["origin", "source", "card", "pin"].includes(event.target.id)) $("right").checked = false;
-  reset();
-};
-$("inputs").onsubmit = (event) => {
+  let body = null;
+  try { body = await response.json(); } catch { /* handled below */ }
+  if (mine !== revision) return;
+  if (response.status === 429) return fail("Lots of people are looking right now. Wait a minute and try again.");
+  if (!response.ok || !body || !Array.isArray(body.offers)) {
+    return fail(typeof body?.error === "string" && body.error ? body.error : "We couldn't reach that site. Check the address and try again.");
+  }
+  render(body);
+}
+
+function loadExample(key) {
+  const example = examples[key];
+  if (!example) return;
+  revision++;
+  show("error", false);
+  $("url").value = "";
+  render(structuredClone(example.page), { example: key, kind: example.kind, query: example.query });
+}
+
+function flash(message) {
+  $("kit-status").textContent = message;
+}
+
+function trigger(href, download) {
+  const a = document.createElement("a");
+  a.href = href;
+  if (download) a.download = download;
+  a.rel = "noopener";
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
+function downloadKit() {
+  if (!current?.kit) return false;
+  const zip = makeZip(current.kit.files);
+  const href = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
+  trigger(href, kitFileName(current.kit.host));
+  setTimeout(() => URL.revokeObjectURL(href), 10_000);
+  return true;
+}
+
+$("more-offers").addEventListener("click", () => {
+  for (const li of $("offers").querySelectorAll("li[hidden]")) li.hidden = false;
+  $("more-offers").hidden = true;
+  $("found-title").focus();
+});
+$("lookup").addEventListener("submit", (event) => { event.preventDefault(); lookup($("url").value); });
+$("chips").addEventListener("click", (event) => {
+  const chip = event.target.closest?.("[data-example]");
+  if (chip) loadExample(chip.dataset.example);
+});
+$("searchForm").addEventListener("submit", (event) => { event.preventDefault(); runSearch(); });
+$("download").addEventListener("click", () => { if (downloadKit()) flash("Kit downloaded."); });
+$("mailForm").addEventListener("submit", (event) => {
   event.preventDefault();
-  start();
-};
-$("lookup").onsubmit = (event) => {
-  event.preventDefault();
-  search(true);
-};
-$("query").oninput = invalidateSearch;
-$("empty").onchange = () => {
-  $("titles").disabled = $("empty").checked;
-};
-$("artifact").onchange = () => text("code", run.files[$("artifact").value]);
-$("site").onchange = () => selectSite($("site").value);
-$("scenario").replaceChildren(...Array.from($("site").options, (option) => option.cloneNode(true)));
-$("scenario").onchange = () => {
-  const key = $("scenario").value;
-  selectSite(key);
-  if (key === "own") edit();
-  else start();
-};
-$("inspect").onclick = () => {
-  const d = readInputs();
-  const open = $("input").hidden;
-  text(
-    "input",
-    open ? (d.html || "Paste the public HTML first.") + "\n\nAgent Card\n" + (d.card || "Not supplied") : "",
-  );
-  show("input", open);
-  $("inspect").setAttribute("aria-expanded", String(open));
-};
-$("sample").onclick = () => {
-  if (
-    ["origin", "source", "card", "pin"].some((key) => $(key).value) &&
-    !window.confirm("Replace the entered source with the example?")
-  )
-    return;
-  reset();
-  const data = fixtures.palm;
-  $("origin").value = data.origin;
-  $("source").value = data.html;
-  $("goal").value = ownerDraft.goal = data.goal;
-  $("phrase").value = ownerDraft.phrase = data.phrase;
-  $("card").value = $("pin").value = "";
-  $("empty").checked = $("titles").disabled = false;
-  $("titles").value = "";
-  $("right").checked = false;
-};
-const topic = new URLSearchParams(location.search).get("topic");
-selectSite(topic === "services" ? "fix" : "palm");
-if (topic === "catalog" || topic === "services") start();
-if (topic === "general")
-  text(
-    "lead",
-    "Start with one customer question about a listed product or service. For anything else, use the website scan to check the page.",
-  );
+  if (!current?.kit) return;
+  const email = $("email").value;
+  if (!validEmail(email)) { flash("Enter your developer's email address."); $("email").focus(); return; }
+  downloadKit();
+  trigger(makeMailto(email, current.kit));
+  flash("Your email app should open with the code. Attach the zip that just downloaded.");
+});
+for (const button of document.querySelectorAll("[data-copy]")) {
+  button.addEventListener("click", async () => {
+    const text = $(button.dataset.copy).textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = "Copied";
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents($(button.dataset.copy));
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(range);
+      button.textContent = "Press Ctrl+C";
+    }
+    setTimeout(() => (button.textContent = "Copy"), 1800);
+  });
+}
+
+const params = new URLSearchParams(location.search);
+const topic = topicAlias[params.get("topic") ?? ""];
+const target = params.get("url");
+if (target) { $("url").value = target; lookup(target); }
+else if (topic) loadExample(topic);

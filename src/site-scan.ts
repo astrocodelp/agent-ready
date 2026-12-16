@@ -5,7 +5,11 @@ import type { Fetcher } from "./fetcher.js";
 import type { NexusConfig } from "./nexus.js";
 import { crawlSite, normalizeSiteUrl, PAGE_LIMIT } from "./site-crawl.js";
 import { analyzeSite, type SiteFinding, type SitePage } from "./site-evidence.js";
-import { canReview, MODEL_RESERVATION, prioritize, reviewSite, REVIEW_VERSION, STOP_NEXUS } from "./site-nexus.js";
+import {
+  canReview, MODEL_RESERVATION, type AiFix, type Pillars, type Review, reviewSite, REVIEW_VERSION, RULES_VERSION,
+  rulePillars, STOP_NEXUS,
+} from "./site-nexus.js";
+import { addSnippets, type BundleFile } from "./site-snippets.js";
 import type { SiteStore } from "./site-store.js";
 
 interface Sample {
@@ -20,7 +24,11 @@ export interface SiteReport {
   more: number;
   pages: SitePage[];
   findings: SiteFinding[];
-  analysis: "rules" | "nexus" | "fallback";
+  pillars: Pillars;
+  aiFixes: AiFix[];
+  bundle: BundleFile[];
+  analysis: "nexus" | "rules";
+  model: string | null;
   analysisCached: boolean;
 }
 
@@ -36,7 +44,7 @@ export function parseSiteRequest(body: unknown) {
     throw new SiteError(400, "Send a public URL and an optional Nexus preference only.");
   }
   try {
-    return { url: normalizeSiteUrl(request.url), nexus: request.nexus === true };
+    return { url: normalizeSiteUrl(request.url), nexus: request.nexus !== false };
   } catch {
     throw new SiteError(422, "Enter a public HTTPS page without private details, credentials or query parameters.");
   }
@@ -50,7 +58,7 @@ export interface SiteOptions {
 }
 
 const DAY = 86_400;
-const PREFIX = "site:v1:";
+const PREFIX = "site:v2:";
 const busy = () => new SiteError(429, "Too many website checks. Try again in a few minutes.");
 const offline = () => new SiteError(503, "Website checks are temporarily unavailable. Please try again in a few minutes.");
 function log(fields: object) {
@@ -64,7 +72,7 @@ export function createSiteScanner({ store, nexus, fetcher, dailyReviews }: SiteO
   ): Promise<SiteReport> {
     if (!store) throw offline();
     const started = Date.now();
-    const signal = AbortSignal.any([cancelled, AbortSignal.timeout(40_000)]);
+    const signal = AbortSignal.any([cancelled, AbortSignal.timeout(55_000)]);
     const id = randomUUID();
     const host = digest(new URL(input.url).hostname.replace(/^www\./, ""));
     const base = PREFIX + digest(new URL(input.url).origin);
@@ -72,7 +80,8 @@ export function createSiteScanner({ store, nexus, fetcher, dailyReviews }: SiteO
     const visitor = digest(client);
     const lock = base + ":lock";
     const sampleKey = base + ":sample:v2";
-    const mode = input.nexus ? REVIEW_VERSION : "rules";
+    const reviewing = input.nexus && canReview(nexus);
+    const mode = reviewing ? REVIEW_VERSION : RULES_VERSION;
     const reportKey = (sample: Sample) => base + ":report:" + mode + ":" + digest([sample.urls, sample.expires]);
     let acquired = false;
     try {
@@ -95,7 +104,7 @@ export function createSiteScanner({ store, nexus, fetcher, dailyReviews }: SiteO
           }
         }
         if (acquired) break;
-        acquired = await store.put(lock, id, 55, true);
+        acquired = await store.put(lock, id, 58, true);
         if (!acquired) await sleep(Math.min(250 * (attempt + 1), 2000), undefined, { signal });
         // After taking the lock read again in case another instance just finished.
         if (attempt === 13) throw new SiteError(409, "A scan is running for this site. Please try again shortly.");
@@ -109,7 +118,7 @@ export function createSiteScanner({ store, nexus, fetcher, dailyReviews }: SiteO
       const collectedAt = Date.now();
       const crawl = await crawlSite(input.url, { selection: sample?.urls, fetcher, signal, onProgress });
       cancelled.throwIfAborted();
-      const { pages, findings, evidenceHash } = analyzeSite(crawl.pages, Math.min(started + 38_000, Date.now() + 8000));
+      const { pages, findings, summaries, evidenceHash } = analyzeSite(crawl.pages, Math.min(started + 38_000, Date.now() + 8000));
       const checked = pages.filter(p => p.status === "checked");
       const complete = checked.length > 0 && checked.length === crawl.pages.length && !signal.aborted;
       const publicSample = !!sample || crawl.entryIsPublic;
@@ -122,39 +131,47 @@ export function createSiteScanner({ store, nexus, fetcher, dailyReviews }: SiteO
         }
       }
       const share = !!sample && publicSample && complete;
-      const report: SiteReport = {
-        cached: false, checkedAt: new Date(collectedAt).toISOString(),
-        more: Math.max(crawl.more, sample?.more ?? 0), pages, findings,
-        analysis: input.nexus && findings.length ? "fallback" : "rules", analysisCached: false,
-      };
-      if (input.nexus && findings.length && canReview(nexus) && !signal.aborted) {
-        const key = base + ":review:" + REVIEW_VERSION + ":auto:" + evidenceHash;
+      const brief = { entry: input.url, summaries, findings, signals: crawl.signals };
+      let review: Review | null = null;
+      let model: string | null = null;
+      let analysisCached = false;
+      let attempted = false;
+      if (reviewing && checked.length && !signal.aborted) {
+        attempted = true;
+        const key = base + ":review:" + REVIEW_VERSION + ":" + digest([evidenceHash, crawl.signals]);
         try {
-          let order = share ? await store.get<string[]>(key) : null;
-          if (order) report.analysisCached = true;
-          else if (await store.reserve([
+          const stored = share ? await store.get<{ review: Review; model: string | null }>(key) : null;
+          if (stored) {
+            ({ review, model } = stored);
+            analysisCached = true;
+          } else if (await store.reserve([
             { key: PREFIX + "review:" + id, units: MODEL_RESERVATION, limit: MODEL_RESERVATION, seconds: DAY },
             { key: PREFIX + "credits", units: MODEL_RESERVATION, limit: MODEL_RESERVATION * dailyReviews, seconds: DAY },
             { key: PREFIX + "reviews:" + visitor, units: 1, limit: 5, seconds: 3600 },
             { key: quota + ":reviews", units: 1, limit: 4, seconds: 3600 },
           ], STOP_NEXUS)) {
-            const review = await reviewSite(nexus, findings, AbortSignal.any([signal, AbortSignal.timeout(9500)]));
-            log({ id, reserved: MODEL_RESERVATION, usage: review.usage, paused: review.paused });
-            if (review.paused) {
+            const result = await reviewSite(nexus, brief, AbortSignal.any([signal, AbortSignal.timeout(25_000)]));
+            log({ id, reserved: MODEL_RESERVATION, usage: result.usage, paused: result.paused });
+            if (result.paused) {
               await store.put(STOP_NEXUS, true, DAY * 30);
               console.error("Site analysis stopped because provider usage exceeded a reservation.");
             }
-            order = review.order;
-            if (order && share) await store.put(key, order, 6 * 3600);
-          }
-          if (order) {
-            report.findings = prioritize(findings, order);
-            report.analysis = "nexus";
+            ({ review, model } = result);
+            if (review && share) await store.put(key, { review, model }, 6 * 3600);
           }
         } catch { /* No retry. Always preserve verified results on a reviewer outage. */ }
       }
+      const enriched = addSnippets({
+        entry: input.url, summaries, findings, signals: crawl.signals, fixes: review?.fixes ?? [],
+      });
+      const report: SiteReport = {
+        cached: false, checkedAt: new Date(collectedAt).toISOString(),
+        more: Math.max(crawl.more, sample?.more ?? 0), pages, findings: enriched.findings,
+        pillars: review?.pillars ?? rulePillars(brief), aiFixes: enriched.fixes, bundle: enriched.bundle,
+        analysis: review ? "nexus" : "rules", model: review ? model : null, analysisCached,
+      };
       const seconds = Math.floor((Math.min(collectedAt + crawl.cacheSeconds * 1000, sample?.expires ?? 0) - Date.now()) / 1000);
-      if (share && sample && seconds > 0 && report.analysis !== "fallback") {
+      if (share && sample && seconds > 0 && !(attempted && !review)) {
         await store.put(reportKey(sample), report, seconds).catch(() => false);
       }
       log({ id, cached: false, checked: checked.length, requests: crawl.requests, bytes: crawl.bytes,

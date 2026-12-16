@@ -132,6 +132,15 @@ function cacheSeconds(headers: Headers): number {
   return Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
 }
 
+function decode(bytes: Uint8Array, contentType: string): string {
+  const label = /charset\s*=\s*"?([\w.:-]+)/i.exec(contentType)?.[1] ?? "utf-8";
+  try {
+    return new TextDecoder(label).decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+}
+
 /** The network fetcher used in production. Tests inject their own. */
 export const publicFetch: Fetcher = async (url, options = {}) => {
   if (url.protocol !== "https:") throw new Error("Only HTTPS is fetched.");
@@ -181,10 +190,11 @@ export const publicFetch: Fetcher = async (url, options = {}) => {
     chunks.push(value);
   }
   const robots = response.headers.get("x-robots-tag") ?? "";
+  const contentType = response.headers.get("content-type") ?? "";
   return {
     status: response.status,
-    contentType: response.headers.get("content-type") ?? "",
-    body: Buffer.concat(chunks).toString("utf8"),
+    contentType,
+    body: decode(Buffer.concat(chunks), contentType),
     privateResponse,
     publicBody,
     noindex: /\b(?:noindex|none)\b/i.test(robots),

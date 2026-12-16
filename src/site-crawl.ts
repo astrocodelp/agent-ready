@@ -6,6 +6,20 @@ export interface SitePage {
   url: string;
   html?: string;
   reason?: string;
+  notes?: string[];
+  /** The entry page asked not to be indexed. Reported as evidence, never as a skip. */
+  noindex?: boolean;
+}
+
+/** "absent" only when every candidate answered 404/410 (or a non-file page). Errors, timeouts and budget are "unverified". */
+export type ProbeState = "found" | "absent" | "unverified";
+
+export interface SiteSignals {
+  robots: "found" | "missing" | "unavailable";
+  sitemap: ProbeState;
+  llmsTxt: ProbeState;
+  agentCard: ProbeState;
+  blockedBots: string[];
 }
 
 export interface SiteCrawl {
@@ -18,6 +32,7 @@ export interface SiteCrawl {
   /** Original public targets, including interrupted requests, for the daily sample. */
   attemptedSelection: string[];
   entryIsPublic: boolean;
+  signals: SiteSignals;
 }
 
 interface CrawlOptions {
@@ -28,14 +43,21 @@ interface CrawlOptions {
 }
 
 export const PAGE_LIMIT = 20;
-const READ_LIMIT = 32;
-const MAX_HTML = 1536 * 1024;
+const READ_LIMIT = 40;
+const MAX_HTML = 5 * 1024 * 1024;
+const MAX_SITEMAP = 2 * 1024 * 1024;
 const MAX_METADATA = 512 * 1024;
-const MAX_TOTAL = 12 * 1024 * 1024;
+const MIN_READ = 16 * 1024;
+const MAX_TOTAL = 48 * 1024 * 1024;
+// Robots, sitemaps and probes have their own budget so page reads can never starve them.
+const META_LIMIT = 14;
+const META_BYTES = 8 * 1024 * 1024;
+const AI_BOTS = ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"];
 const CRAWL_MS = 25_000;
 const timeoutReason = "The scan deadline was reached.";
 const unsafeRedirect = "The redirect left the allowed site or URL format.";
-const accepts = { html: "text/html", robots: "text/plain", sitemap: "application/xml, text/xml" };
+type Kind = Resource | "text";
+const accepts = { html: "text/html", robots: "text/plain", sitemap: "application/xml, text/xml", text: "text/plain, text/markdown, application/json" };
 
 class Skip extends Error {
   constructor(message: string, readonly interrupted = false) { super(message); }
@@ -60,7 +82,10 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   const result: SiteCrawl = {
     pages: [], more: 0, requests: 0, bytes: 0, cacheSeconds: 600,
     selection: [], attemptedSelection: [], entryIsPublic: entry.pathname === "/",
+    signals: { robots: "missing", sitemap: "unverified", llmsTxt: "unverified", agentCard: "unverified", blockedBots: [] },
   };
+  const notes: string[] = [];
+  const truncated = new Map<string, number>();
   const fixed = options.selection?.map(url => address(url));
   if (fixed && (!fixed.length || fixed.length > PAGE_LIMIT ||
       !sameWebsite(entry, fixed[0]!) || fixed.some(item => item.origin !== fixed[0]!.origin))) {
@@ -69,10 +94,14 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   let home = new URL("/", fixed?.[0] ?? entry);
   let policy: ReturnType<typeof robotPolicy>;
   let switchedHost = false;
-  let policyUnavailable = false;
   let pendingLinks: string[] = [];
   let discovered = 0;
   let reserved = 0;
+  let metaRequests = 0;
+  let metaBytes = 0;
+  let metaReserved = 0;
+  let htmlRequests = 0;
+  let htmlBytes = 0;
   let completed = 0;
   const attempted = new Set<string>();
   const repeatable = new Set<string>();
@@ -80,45 +109,41 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   const canonical = new Set<string>();
   const candidates = new Set<string>();
   const progress = () => options.onProgress?.(completed, fixed?.length ?? PAGE_LIMIT);
-  const batchSize = () => Math.min(3, Math.max(1, Math.floor((MAX_TOTAL - result.bytes) / MAX_HTML)));
+  const batchSize = () => Math.min(3, Math.max(1, Math.floor((MAX_TOTAL - META_BYTES - htmlBytes) / MAX_HTML)));
 
-  // Reserve before awaiting the network. Concurrent readers share the same bounds.
-  async function get(url: URL, kind: Resource) {
+  // Reserve before awaiting the network. Page reads share one budget and
+  // metadata (robots, sitemaps, probes) has a separate reserved one.
+  async function get(url: URL, kind: Kind) {
     if (expired()) throw new Skip(timeoutReason, true);
-    const limit = kind === "html" ? MAX_HTML : MAX_METADATA;
-    const maxBytes = Math.min(limit, MAX_TOTAL - result.bytes - reserved);
-    if (result.requests >= READ_LIMIT || maxBytes <= 0) throw new Skip("The shared request or byte limit was reached.", true);
+    const meta = kind !== "html";
+    const limit = kind === "html" ? MAX_HTML : kind === "sitemap" ? MAX_SITEMAP : MAX_METADATA;
+    const room = meta ? META_BYTES - metaBytes - metaReserved : MAX_TOTAL - META_BYTES - htmlBytes - reserved;
+    const maxBytes = Math.min(limit, room);
+    if ((meta ? metaRequests >= META_LIMIT : htmlRequests >= READ_LIMIT) || maxBytes < MIN_READ) {
+      throw new Skip("The shared request or byte limit was reached.", true);
+    }
     result.requests++;
-    reserved += maxBytes;
+    if (meta) { metaRequests++; metaReserved += maxBytes; } else { htmlRequests++; reserved += maxBytes; }
+    const charge = (bytes: number) => {
+      result.bytes += bytes;
+      if (meta) metaBytes += bytes; else htmlBytes += bytes;
+    };
     try {
       const file = await fetcher(url, { accept: accepts[kind], maxBytes, signal });
       const size = file.bytes ?? Buffer.byteLength(file.body);
-      result.bytes += Math.min(maxBytes, size);
-      result.cacheSeconds = Math.min(result.cacheSeconds, file.cacheSeconds ?? 600);
-      const absent = kind !== "html" && (file.status === 404 || file.status === 410);
-      // Fetch never sends, stores or forwards cookies. A public HTML response
-      // can set one anyway. Read it only on an explicit public declaration,
-      // without caching the report or weakening page/A2A checks.
-      if (file.privateResponse && !absent) {
-        // Cache directives govern reuse. A plain robots file can still
-        // restrict this anonymous request, even when it cannot be stored.
-        const policyOnly = kind === "robots" && file.status === 200 && /^text\/plain(?:\s*;|$)/i.test(file.contentType);
-        if (!policyOnly && !(kind === "html" && file.publicBody))
-          throw new Skip("The response was private or set a cookie.");
-        result.cacheSeconds = 0;
-      }
-      if (kind === "html" && file.noindex) throw new Skip("The publisher marked this page noindex.");
+      charge(Math.min(maxBytes, size));
+      if (kind === "html") result.cacheSeconds = Math.min(result.cacheSeconds, file.cacheSeconds ?? 600);
       if (expired()) throw new Skip(timeoutReason, true);
-      if (file.truncated || size > maxBytes) throw new Skip("The page exceeded the available size limit.", maxBytes < limit);
+      if (file.truncated || size > maxBytes) truncated.set(url.href, maxBytes);
       return file;
     } catch (error) {
       // A broken stream can already have consumed bytes. Charge the full reservation.
-      if (!(error instanceof Skip)) result.bytes += maxBytes;
+      if (!(error instanceof Skip)) charge(maxBytes);
       result.cacheSeconds = 0;
       if (error instanceof Skip) throw error;
       throw new Skip(expired() ? timeoutReason : "The HTTPS request failed or timed out.", true);
     } finally {
-      reserved -= maxBytes;
+      if (meta) metaReserved -= maxBytes; else reserved -= maxBytes;
     }
   }
 
@@ -138,11 +163,7 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
           if (!initial || fixed || switchedHost || !sameWebsite(next, home)) throw new Skip(unsafeRedirect);
           switchedHost = true;
           home = new URL("/", next);
-          if (kind === "html") {
-            policyUnavailable = true;
-            policy = await loadPolicy();
-            policyUnavailable = false;
-          }
+          if (kind === "html") policy = await loadPolicy();
         }
         url = next;
       } catch (error) {
@@ -153,21 +174,44 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     throw new Skip("Too many redirects.");
   }
 
+  function adopt(rules: ReturnType<typeof robotPolicy>) {
+    result.signals.blockedBots = AI_BOTS.filter(bot => rules.blocks(bot));
+    return rules;
+  }
+
   async function loadPolicy() {
+    const open = () => adopt(robotPolicy("", home));
     try {
       const { file } = await read(new URL("/robots.txt", home), "robots", true);
-      if (file.status === 404 || file.status === 410) return robotPolicy("", home);
-      if (file.status !== 200 || file.body.includes("\uFFFD")) throw Error();
-      const rules = robotPolicy(file.body, home);
-      return file.privateResponse ? { ...rules, maps: [] } : rules;
-    } catch {
-      throw new Skip(expired() ? timeoutReason : "Could not verify the site’s robots.txt permissions.");
+      if (file.status === 200) {
+        try {
+          const rules = adopt(robotPolicy(file.body, home));
+          result.signals.robots = "found";
+          return rules;
+        } catch {
+          result.signals.robots = "unavailable";
+          result.cacheSeconds = 0;
+          notes.push("robots.txt could not be read, so all paths were treated as allowed.");
+          return open();
+        }
+      }
+      if (file.status >= 400 && file.status < 500) {
+        result.signals.robots = "missing";
+        return open();
+      }
+      notes.push(`robots.txt returned HTTP ${file.status}, so all paths were treated as allowed.`);
+    } catch (error) {
+      if (expired()) throw new Skip(timeoutReason, true);
+      notes.push(error instanceof Skip ? "robots.txt could not be fetched, so all paths were treated as allowed." : "robots.txt could not be read.");
     }
+    result.signals.robots = "unavailable";
+    result.cacheSeconds = 0;
+    return open();
   }
 
   function consider(href: string, fromDirectory = false) {
     if (fromDirectory && href === entry.href) result.entryIsPublic = true;
-    if (discovered >= 500 || attempted.has(href) || visited.has(href) || canonical.has(href) || candidates.has(href)) return;
+    if (discovered >= 2000 || attempted.has(href) || visited.has(href) || canonical.has(href) || candidates.has(href)) return;
     const url = new URL(href);
     if (url.origin !== home.origin || !policy.allows(url) ||
         /^\/(?:app|blog|news|careers|legal|privacy|terms|press|about|contact|faq)(?:\/|\.|-|$)/i.test(url.pathname)) return;
@@ -175,25 +219,79 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     discovered++;
   }
 
+  const retryable = (status: number) => status === 408 || status === 429 || status >= 500;
+  const missing = (status: number) => status === 404 || status === 410;
+
+  /** One metadata read with a single retry for errors, timeouts, 429 and 5xx. */
+  async function readMeta<T extends { status: number }>(run: () => Promise<T>, forget: string[]): Promise<T | undefined> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) forget.forEach(href => visited.delete(href));
+      try {
+        const file = await run();
+        if (!retryable(file.status) || attempt) return file;
+      } catch (error) {
+        if (expired() || (error instanceof Skip && !error.interrupted) || attempt) return undefined;
+      }
+    }
+    return undefined;
+  }
+
   async function maps() {
     const queue = [...policy.maps, new URL("/sitemap.xml", home).href];
     let count = 0;
-    while (queue.length && count < 3 && discovered < 500 && !expired()) {
+    let found = false;
+    let unverified = policy.maps.length === 0 && result.signals.robots === "unavailable";
+    while (queue.length && count < 4 && discovered < 2000 && !expired()) {
       const map = queue.shift()!;
       if (visited.has(map)) continue;
       count++;
+      const reply = await readMeta(async () => {
+        const response = await read(new URL(map), "sitemap");
+        return { ...response, status: response.file.status };
+      }, [map]);
+      if (!reply) { unverified = true; continue; }
+      const { file, url } = reply;
+      if (missing(file.status)) continue;
+      if (file.status !== 200) { unverified = true; continue; }
       try {
-        const { file, url } = await read(new URL(map), "sitemap");
-        if (file.status === 404 || file.status === 410) continue;
-        if (file.status !== 200) throw Error();
-        const links = sitemapLinks(file.body, url);
+        const links = sitemapLinks(file.body, url, truncated.has(url.href));
+        if (links.pages.length || links.maps.length) found = true;
         for (const href of links.pages) consider(href, true);
         queue.unshift(...rankCandidates(links.maps));
       } catch {
-        // Navigation can still supply useful pages if the optional sitemap fails.
-        result.cacheSeconds = 0;
+        // An HTML page at the sitemap address is a missing sitemap; broken XML is unclear.
+        if (!/html/i.test(file.contentType)) unverified = true;
       }
     }
+    if (queue.length && !found) unverified = true;
+    result.signals.sitemap = found ? "found" : unverified || expired() ? "unverified" : "absent";
+    if (result.signals.sitemap === "unverified") {
+      result.cacheSeconds = 0;
+      notes.push("Couldn't read the sitemap this time.");
+    }
+  }
+
+  async function probe(path: string, accept: (file: Awaited<ReturnType<typeof get>>) => boolean): Promise<ProbeState> {
+    const url = new URL(path, home);
+    if (!policy.allows(url)) return "unverified";
+    const file = await readMeta(() => get(url, "text"), []);
+    if (!file) return "unverified";
+    if (file.status === 200) return accept(file) ? "found" : "absent";
+    return missing(file.status) ? "absent" : "unverified";
+  }
+
+  async function probes() {
+    const text = (file: { contentType: string; body: string }) => !/html/i.test(file.contentType) && !!file.body.trim();
+    const card = (file: { body: string }) => {
+      try { const data = JSON.parse(file.body); return !!data && typeof data === "object"; } catch { return false; }
+    };
+    const llms = await probe("/llms.txt", text);
+    const agent = await probe("/.well-known/agent-card.json", card);
+    result.signals.llmsTxt = llms;
+    result.signals.agentCard = agent;
+    if (llms === "unverified") notes.push("Couldn't read llms.txt this time.");
+    if (agent === "unverified") notes.push("Couldn't check for an agent card this time.");
+    if (llms === "unverified" || agent === "unverified") result.cacheSeconds = 0;
   }
 
   async function check(url: URL, initial = false): Promise<SitePage> {
@@ -208,19 +306,24 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
       if (!/^text\/html(?:\s*;|$)/i.test(file.contentType) || !file.body.trim())
         throw new Skip("No readable HTML was returned.");
       const facts = discover(file.body, url);
-      if (facts.noindex) throw new Skip("The publisher marked this page noindex.");
+      const noindex = facts.noindex || !!file.noindex;
+      if (noindex && !initial) throw new Skip("The publisher marked this page noindex.");
       // An unlisted entry cannot supply shared links or suppress the public homepage
       // by declaring it as a canonical URL. Wait for independent discovery first.
       const isHome = url.href === home.href || (initial && entry.pathname === "/");
       if (initial && !isHome) {
-        if (!file.nofollow) pendingLinks = facts.links;
+        if (!file.nofollow && !noindex) pendingLinks = facts.links;
       } else {
         if (canonical.has(facts.canonical ?? url.href)) throw new Skip("Another page has the same canonical URL.");
         canonical.add(facts.canonical ?? url.href);
-        if (!file.nofollow) for (const href of facts.links) consider(href, isHome);
+        if (!file.nofollow && !noindex) for (const href of facts.links) consider(href, isHome);
       }
       repeatable.add(target);
-      return { url: url.href, html: file.body };
+      const cut = truncated.get(url.href);
+      const page: SitePage = { url: url.href, html: file.body };
+      if (cut) page.notes = [`Page truncated at ${Number((cut / 1048576).toFixed(1))} MB`];
+      if (noindex) page.noindex = true;
+      return page;
     } catch (error) {
       result.cacheSeconds = 0;
       if (error instanceof Skip && error.interrupted) repeatable.add(target);
@@ -241,6 +344,8 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
 
   if (fixed) {
     // Recheck only the stored selection, regardless of new links or a different start page.
+    await maps();
+    await probes();
     for (let i = 0; i < fixed.length;) {
       const batch = fixed.slice(i, i + batchSize());
       result.pages.push(...await Promise.all(batch.map(url => check(url))));
@@ -248,12 +353,11 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     }
   } else {
     result.pages.push(await check(new URL(entry.pathname, home), true));
-    if (policyUnavailable) return result;
     const needHome = entry.pathname !== "/" && !visited.has(home.href) && !attempted.has(home.href);
-    await Promise.all([
-      needHome ? check(home).then(page => result.pages.push(page)) : undefined,
-      maps(),
-    ]);
+    // Metadata first and one at a time, so it cannot be starved or time out behind page reads.
+    await maps();
+    await probes();
+    if (needHome) result.pages.push(await check(home));
     if (result.entryIsPublic) for (const href of pendingLinks) consider(href);
     const sampled: string[] = [];
     while (result.pages.length < PAGE_LIMIT && !expired()) {
@@ -275,5 +379,7 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     .filter((url, index) => repeatable.has(url) && (fixed || index !== 0 || result.entryIsPublic))
     .map(url => new URL(new URL(url).pathname, home).href);
   if (expired()) result.cacheSeconds = 0;
+  const first = result.pages[0];
+  if (first && notes.length) first.notes = [...notes, ...first.notes ?? []];
   return result;
 }

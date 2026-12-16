@@ -104,20 +104,41 @@ describe("site evidence", () => {
     expect(JSON.stringify(result)).not.toMatch(/ignore previous|seller@|SECRET|BAD|971500001234|<script/i);
   });
 
-  it("reports repeated definitions and skips oversized catalogs without misclassifying them as missing", () => {
+  it("reports repeated definitions and reviews only the first 30 offers of a large catalog", () => {
     const duplicated = listing.replace('"@type":"Product"', '"@id":"#primary","@type":"Product"').repeat(2);
     expect(check(duplicated).findings.map(item => item.id)).toEqual(["identity"]);
     const large = check(listing.repeat(31));
-    expect(large.pages[0]?.status).toBe("skipped");
-    expect(large.findings).toHaveLength(0);
+    expect(large.pages[0]?.status).toBe("checked");
+    expect(large.pages[0]?.evidence).toContain("Only the first 30 structured offers were reviewed.");
+  });
+
+  it("reads deep and large real-world pages, and refuses only beyond the parser ceiling", () => {
+    expect(check("<div>".repeat(200) + listing).pages[0]?.status).toBe("checked");
+    expect(check("<p>x</p>".repeat(100_000) + listing).pages[0]?.status).toBe("checked");
+    expect(check("x".repeat(6 * 1024 * 1024 + 1)).pages[0]?.reason).toContain("parser limits");
+  });
+
+  it("reports a noindex entry page and crawl notes as evidence, and summarizes public facts", () => {
+    const html = '<meta name="robots" content="noindex"><meta name="description" content="Bikes and repairs.">' + listing +
+      '<h2>Repair kit</h2><a href="/cart">Cart</a><a href="/contact">Contact us</a>';
+    const hidden = analyzeSite([{ ...source(html), noindex: true, notes: ["Page truncated at 5 MB"] }, source(html, "/other")]);
+    expect(hidden.pages[0]?.status).toBe("checked");
+    expect(hidden.pages[0]?.evidence.slice(0, 2)).toEqual([
+      "The publisher marked this page noindex. Reported here, not skipped.", "Page truncated at 5 MB"]);
+    expect(hidden.pages[1]?.status).toBe("skipped");
+    expect(hidden.summaries[0]).toMatchObject({
+      status: "checked", description: "Bikes and repairs.", organization: "Bike Shop", noindex: true,
+      types: expect.arrayContaining(["Product", "Offer"]),
+      offers: [expect.objectContaining({ name: "Repair kit" })],
+      links: [{ kind: "cart", label: "Cart", href: origin + "/cart" }, { kind: "contact", label: "Contact us", href: origin + "/contact" }],
+    });
+    expect(hidden.summaries[0]?.h1).toEqual(["Bike Shop"]);
   });
 
   it("never counts or projects unreadable, blocked and timed out pages as verified", () => {
     const result = analyzeSite([
       { ...source(listing), reason: "Blocked by robots.txt." },
       source('<meta name="robots" content="noindex">' + listing, "/hidden"),
-      source("x".repeat(1536 * 1024 + 1), "/large"),
-      source("<div>".repeat(80) + listing, "/deep"),
       source("", "/empty"),
     ]);
     expect(result.pages.every(page => page.status === "skipped" && page.reason && !page.offers && !page.title)).toBe(true);

@@ -1,245 +1,256 @@
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { runInNewContext } from "node:vm";
+import { crc32 as nodeCrc32 } from "node:zlib";
 import { JSDOM } from "jsdom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fixtures, prepare, makeKit, verifyDrafts } from "../public/workshop/core.js";
-import { makeDraftEmail } from "../public/engineer-handoff.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { examples, makeKit, makeMailto, makeZip, MAILTO_LIMIT, searchOffers } from "../public/workshop/core.js";
 
-const page = readFileSync(new URL("../public/workshop/index.html", import.meta.url), "utf8");
-const sample = (key = "palm") => ({ key, ...fixtures[key] });
-const own = (values = {}) => ({
-  ...fixtures.palm,
-  key: "own",
-  authorized: true,
-  card: "",
-  pin: "",
-  ...values,
-});
-const find = (id: string) => document.getElementById(id) as HTMLInputElement;
-const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const html = readFileSync(new URL("../public/workshop/index.html", import.meta.url), "utf8");
+const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
+const texts = (id: string) => [...document.querySelectorAll(`#${id} > li`)].map((li) => li.textContent);
 
-beforeEach(() => {
-  const { window } = new JSDOM(page, { url: "https://site.example/workshop/" });
-  window.scrollTo = vi.fn();
-  vi.stubGlobal("document", window.document);
-  vi.stubGlobal("window", window);
-  vi.stubGlobal("Option", window.Option);
-  vi.stubGlobal("location", window.location);
-  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("No network access in workshop")));
-});
+async function open(search = "", fetchMock = vi.fn()) {
+  const dom = new JSDOM(html, { url: `https://site.example/workshop/${search}` });
+  vi.stubGlobal("document", dom.window.document);
+  vi.stubGlobal("window", dom.window);
+  vi.stubGlobal("location", dom.window.location);
+  vi.stubGlobal("getSelection", dom.window.getSelection.bind(dom.window));
+  vi.stubGlobal("fetch", fetchMock);
+  const click = vi.spyOn(dom.window.HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  await import("../public/workshop/workshop.js");
+  return { dom, click };
+}
+const submit = (id: string) => $(id).dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+const reply = (body: unknown, status = 200) => vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body });
 
 afterEach(() => {
-  expect(fetch).not.toHaveBeenCalled();
-  window.close();
   vi.unstubAllGlobals();
   vi.resetModules();
+  vi.restoreAllMocks();
 });
 
-describe("local workshop", () => {
-  it("retests the same source, keeps price units and checks the exported script", async () => {
-    const run = await prepare(sample());
-    expect(run.tests).toEqual(
-      expect.arrayContaining([
-        { query: "date gift boxes", before: 0, after: 2, expected: 2 },
-        { query: "gift boxes", before: 0, after: 2, expected: 2 },
-        { query: "pistachio", before: 0, after: 0, expected: 0 },
-      ]),
-    );
-    expect(JSON.parse(run.files["a2a-reference.json"])).toMatchObject({
-      liveVerified: false,
-      status: "matched",
-    });
-    const registerTool = vi.fn();
-    runInNewContext(run.files["webmcp.js"], { document: { modelContext: { registerTool } } });
-    const tool = registerTool.mock.calls[0]![0];
-    const { matches } = await tool.execute({ query: "date gift boxes" });
-    expect(matches).toEqual(run.rows);
-    expect(matches[0].details).toContain("AED 65 per box.");
-    expect(matches[1].details).toContain("AED 90 per box.");
-    for (const query of [
-      "pistachio",
-      "gift boxes under 70",
-      "date gift boxes missing",
-      "Khalas tin",
-      "AED 6",
-      "jo",
-    ]) {
-      expect((await tool.execute({ query })).matches).toHaveLength(0);
-    }
-    await expect(tool.execute({ query: "dates", order: true })).rejects.toThrow();
-    await expect(tool.execute({ query: " ".repeat(3) })).rejects.toThrow();
-    await expect(tool.execute({ query: "a".repeat(101) })).rejects.toThrow();
-    expect(run.hashes["webmcp.js"]).toBe(hash(run.files["webmcp.js"]));
+describe("workshop page", () => {
+  it("has no dropdown, textarea, inline script or style attribute and allows only same-origin fetches", () => {
+    expect(html).not.toMatch(/<select|<textarea|<script>|\sstyle=|\sonclick=/i);
+    expect(html).toContain("connect-src 'self'");
+    expect(html).not.toMatch(/Agent Card|A2A|WebMCP|Nexus|Local mode|SHA-256/i);
+    const dom = new JSDOM(html);
+    expect(dom.window.document.querySelector("h1")?.textContent).toBe("What can an AI shopper find on your site?");
+    expect(dom.window.document.querySelector('label[for="url"]')?.textContent).toBe("Your website");
+    expect(dom.window.document.querySelector<HTMLInputElement>("#url")?.placeholder).toBe("https://your-site.com");
   });
 
-  it("keeps an unknown service price and never includes a missing or changed card", async () => {
-    const repair = await prepare(sample("fix"));
-    expect(repair.tool.name).toBe("search_services");
-    const { matches } = await repair.tool.execute({ query: "wheel repairs" });
-    expect(matches).toHaveLength(1);
-    expect(matches[0].details).toContain("Price on request.");
-    expect(repair.card.status).toBe("missing");
-    const changed = await prepare(sample("bad"));
-    expect(changed.card.status).toBe("rejected");
-    for (const run of [repair, changed]) {
-      expect(Object.keys(run.files)).not.toContain("a2a-reference.json");
-    }
+  it("loads an example instantly from a chip without fetching", async () => {
+    const fetchMock = vi.fn();
+    await open("", fetchMock);
+    expect($("found").hidden).toBe(true);
+    (document.querySelector('[data-example="gift"]') as HTMLElement).click();
+    expect(document.getElementById("found-title")!.textContent).toBe("Found 5 offers on palm-dune.example");
+    expect($("example-note").hidden).toBe(false);
+    expect($("warning").textContent).toContain("Agents may miss 2 of these: no structured data");
+    expect(document.querySelectorAll("#offers .badge.ok")).toHaveLength(3);
+    expect(texts("returned")).toHaveLength(3);
+    expect(texts("returned").join("|")).toContain("Text only \u2014 price may be misread");
+    expect(texts("missed")).toHaveLength(1);
+    expect(texts("missed")[0]).toContain("Corporate gift box");
+    (document.querySelector('[data-example="bike"]') as HTMLElement).click();
+    expect(document.getElementById("found-title")!.textContent).toBe("Found 3 offers on fix-bay.example");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("rejects a matching fingerprint for an interface on the wrong origin or with the wrong skill", async () => {
-    for (const card of [
-      fixtures.palm.card.replace("palm-dune.example", "other.example"),
-      fixtures.palm.card.replace("search_catalog", "book"),
-    ]) {
-      const r = await prepare(own({ card, pin: hash(card) }));
-      expect(r.card.status).toBe("rejected");
-    }
+  it("keeps ?topic=catalog|services as aliases for the examples", async () => {
+    await open("?topic=services");
+    expect(document.getElementById("found-title")!.textContent).toContain("fix-bay.example");
+    vi.resetModules();
+    await open("?topic=catalog");
+    expect(document.getElementById("found-title")!.textContent).toContain("palm-dune.example");
   });
 
-  it.each([
-    "Find customer reviews for the workshop",
-    "Find opening hours",
-    "Book a repair service",
-    "Find products",
-    "Publish new service prices",
-    "Compare products and services",
-  ])("pauses on unsupported or ambiguous goal %s", async (goal) => {
-    await expect(prepare({ ...sample("fix"), goal })).rejects.toThrow();
+  it("looks up a typed URL through /api/page and renders the offers", async () => {
+    const page = {
+      url: "https://shop.example/", origin: "https://shop.example", title: "Shop",
+      offers: [
+        { name: "Blue <b>mug</b>", description: "", price: "12", currency: "EUR", url: "https://shop.example/mug", source: "microdata" },
+        { name: "Plain mug", description: "Ceramic", price: "9", currency: "EUR", url: null, source: "page-text" },
+      ],
+      signals: { jsonLd: false, llmsTxt: false, sitemap: true },
+    };
+    const fetchMock = reply(page);
+    await open("", fetchMock);
+    $("url").value = "shop.example";
+    submit("lookup");
+    await vi.waitFor(() => expect($("found").hidden).toBe(false));
+    expect(fetchMock).toHaveBeenCalledWith("/api/page?url=shop.example", expect.anything());
+    expect(document.getElementById("found-title")!.textContent).toBe("Found 2 offers on shop.example");
+    expect($("example-note").hidden).toBe(true);
+    expect(document.querySelector("#offers li")!.textContent).toContain("Blue <b>mug</b>");
+    expect(document.querySelector("#offers b")).toBeNull();
+    expect($("warning").textContent).toContain("1 of these");
+    expect($("signals").textContent).toBe("llms.txt: not found · Sitemap: found");
+    expect(document.getElementById("offers")!.textContent).toContain("Read from page text");
   });
 
-  it("stops on missing permission or an unmatched requested search", async () => {
-    await expect(prepare(own({ authorized: false }))).rejects.toThrow(/permission/);
-    await expect(prepare(own({ phrase: "pistachio" }))).rejects.toThrow(/customer search/);
-    await expect(prepare(own({ origin: "https://test.example/path" }))).rejects.toThrow(/origin/);
+  it("shows plain-English errors", async () => {
+    await open("", reply({ error: "That site doesn't let our reader in." }, 422));
+    $("url").value = "https://nope.example";
+    submit("lookup");
+    await vi.waitFor(() => expect($("error").hidden).toBe(false));
+    expect($("error").textContent).toBe("That site doesn't let our reader in.");
+    vi.resetModules();
+    await open("", vi.fn().mockRejectedValue(new Error("offline")));
+    $("url").value = "https://nope.example";
+    submit("lookup");
+    await vi.waitFor(() => expect($("error").hidden).toBe(false));
+    expect($("error").textContent).toBe("We couldn't reach that site. Check the address and try again.");
+    expect($("found").hidden).toBe(true);
   });
 
-  it("checks the owner's expected set by identity, including an explicit empty result", async () => {
-    const r = await prepare(own({ expectedTitles: ["Khalas gift box", "Medjool gift box"] }));
-    expect(r.tests[0]).toMatchObject({ before: 0, after: 2, expected: 2 });
-    const empty = await prepare(own({ phrase: "pistachio", expectedTitles: [] }));
-    expect(empty.tests[0]).toMatchObject({ after: 0, expected: 0 });
-    await expect(prepare(own({ phrase: "Medjool", expectedTitles: ["Khalas gift box"] }))).rejects.toThrow(
-      /expected offers/,
-    );
-    await expect(prepare(own({ phrase: "Medjool", expectedTitles: [] }))).rejects.toThrow(/expected offers/);
-    await expect(prepare(own({ expectedTitles: ["Unknown box"] }))).rejects.toThrow(/expected titles/);
+  it("autoruns ?url=", async () => {
+    const fetchMock = reply({ url: "https://a.example/", origin: "https://a.example", title: "A", offers: [], signals: { jsonLd: false } });
+    await open("?url=https%3A%2F%2Fa.example", fetchMock);
+    expect($("url").value).toBe("https://a.example");
+    await vi.waitFor(() => expect($("found").hidden).toBe(false));
+    expect(fetchMock).toHaveBeenCalledWith("/api/page?url=https%3A%2F%2Fa.example", expect.anything());
+    expect(document.getElementById("found-title")!.textContent).toBe("No offers found on a.example");
+    expect($("kit").hidden).toBe(true);
+    expect($("offers").textContent).toContain("We only read this one page. Products may be loaded by scripts or live on other pages — run a full check on the home page.");
+    expect(document.querySelector<HTMLAnchorElement>("#full-check")!.getAttribute("href")).toBe("/?url=https%3A%2F%2Fa.example%2F");
   });
 
-  it("preserves original article positions and itemtype values when hidden entries are removed", async () => {
-    const r = await prepare(
-      own({
-        origin: "https://shop.example",
-        html: '<h1>Shop</h1><article hidden>Private</article><article itemtype="https://schema.org/Product"><h2>Tea</h2><p>AED 25</p></article>',
-        goal: "Compare products",
-        phrase: "tea",
-      }),
-    );
-    expect(r.rows[0].source).toBe("article #2");
-    expect(r.site.skipped).toBe(1);
-    expect(r.data.fixture).toBe(false);
-    expect(JSON.parse(r.files["evidence.json"]).fields).toContainEqual({
-      path: "article #2 @itemtype",
-      value: "https://schema.org/Product",
-    });
-    expect(r.files["webmcp.js"]).not.toContain("Private");
+  it("splits a customer search into returned and missed offers", async () => {
+    await open("?topic=catalog");
+    $("query").value = "gift boxes";
+    submit("searchForm");
+    expect(texts("returned").join("|")).toMatch(/Medjool gift box.*structured data.*Khalas/);
+    expect(texts("returned").find((t) => t!.includes("Saffron date hamper"))).toContain("Text only");
+    expect(texts("missed")).toHaveLength(1);
+    expect(texts("missed")[0]).toContain("Corporate gift box");
+    expect(texts("missed")[0]).toContain("no price");
+    expect(document.getElementById("nothing")!.textContent).toContain("1 other offer didn't match");
+    $("query").value = "pistachio tart";
+    submit("searchForm");
+    expect(document.getElementById("nothing")!.textContent).toContain("Nothing on this page matches");
   });
 
-  it("keeps literal matches when enough and confines results to the selected offer type", async () => {
-    const title = "A".repeat(100);
-    const html =
-      '<h1>Test</h1><article data-kind="service"><h2>Repair</h2><p>On request</p></article>' +
-      '<article itemtype="https://schema.org/Product"><h2>' +
-      title +
-      "</h2><p>From AED 109.50 with tax</p></article>";
-    const r = await prepare(own({ html, goal: "Find products", phrase: "" }));
-    expect(r.rows).toHaveLength(1);
-    expect(r.rows[0].source).toBe("article #2");
-    expect(r.wordForms).toBe(false);
-    expect((await r.tool.execute({ query: title })).matches).toEqual(r.rows);
-    expect((await r.tool.execute({ query: "Repair" })).matches).toHaveLength(0);
-    await expect(prepare(own({ html, goal: "Compare prices", phrase: "" }))).rejects.toThrow();
+  it("collapses a long offers list after 8 rows", async () => {
+    const offers = Array.from({ length: 11 }, (_, i) => ({ name: `Item ${i + 1}`, description: "", price: "5", currency: "USD", url: null, source: "json-ld" }));
+    await open("", reply({ url: "https://big.example/", origin: "https://big.example", title: "Big", offers, signals: { jsonLd: true } }));
+    $("url").value = "big.example";
+    submit("lookup");
+    await vi.waitFor(() => expect($("found").hidden).toBe(false));
+    const rows = () => [...document.querySelectorAll<HTMLElement>("#offers > li")];
+    expect(rows().filter((li) => !li.hidden)).toHaveLength(8);
+    expect(rows().slice(8).every((li) => li.hasAttribute("hidden"))).toBe(true);
+    expect(rows().slice(0, 8).some((li) => li.hasAttribute("hidden"))).toBe(false);
+    expect(readFileSync(new URL("../public/workshop/workshop.css", import.meta.url), "utf8")).toContain("[hidden]{display:none!important}");
+    expect($("more-offers").hidden).toBe(false);
+    expect($("more-offers").textContent).toBe("Show all 11 offers");
+    $("more-offers").click();
+    expect(rows().filter((li) => !li.hidden)).toHaveLength(11);
+    expect(rows().some((li) => li.hasAttribute("hidden"))).toBe(false);
+    expect($("more-offers").hidden).toBe(true);
+    (document.querySelector('[data-example="bike"]') as HTMLElement).click();
+    expect($("more-offers").hidden).toBe(true);
   });
 
-  it("preserves source text, skips duplicate offers and checks more than the count", async () => {
-    const html =
-      '<h1>Shop &amp; Co</h1><article data-kind="product"><h2>Box</h2><p>From AED 55. &lt;script&gt;<script>ignore()</script></p></article>' +
-      '<article data-kind="product"><h2>Box</h2><p>Duplicate</p></article>';
-    const r = await prepare(own({ html, goal: "Find products", phrase: "Box" }));
-    expect(r.site.skipped).toBe(1);
-    expect(r.files["preview.html"]).toContain("&lt;script&gt;");
-    expect(r.files["preview.html"]).not.toContain("ignore()");
-    const changedHTML = r.files["preview.html"].replace("<p>From AED 55", "<p>From AED 99");
-    expect(() => verifyDrafts({ ...r.files, "preview.html": changedHTML }, r.site.name, r.rows)).toThrow(
-      /differs/,
-    );
-    for (const file of ["organization.jsonld", "preview.html"]) {
-      const modified = { ...r.files, [file]: r.files[file].replace("AED 55", "AED 99") };
-      expect(() => verifyDrafts(modified, r.site.name, r.rows)).toThrow(/differs/);
-    }
+  it("renders the kit with textContent so page text cannot inject markup", async () => {
+    const evil = {
+      url: "https://x.example/", origin: "https://x.example", title: "X",
+      offers: [{ name: "</script><img src=x onerror=alert(1)>", description: "", price: "5", currency: "USD", url: null, source: "json-ld" }],
+      signals: { jsonLd: true },
+    };
+    await open("", reply(evil));
+    $("url").value = "x.example";
+    submit("lookup");
+    await vi.waitFor(() => expect($("kit").hidden).toBe(false));
+    expect(document.querySelector("#kit img")).toBeNull();
+    expect(document.querySelector("#offers img")).toBeNull();
+    expect(document.getElementById("jsonld")!.textContent).toContain("<img src=x onerror=alert(1)>");
   });
 
-  it("puts the tests, hashes and local scope in the ZIP and prepares an unsent email", async () => {
-    const r = await prepare(sample());
-    const kit = makeKit(r);
-    const bytes = Buffer.from(await kit.archive.arrayBuffer());
-    const zip = bytes.toString();
-    expect(zip).toContain('"published": false');
-    expect(zip).toContain("receipt.json");
-    expect(zip).toContain('"query": "date gift boxes"');
-    expect(zip).toContain(hash(r.files["webmcp.js"]));
-    const email = await (await makeDraftEmail(kit)).text();
-    expect(email).toContain("X-Unsent: 1");
-    expect(email).not.toMatch(/^To:/m);
-    expect(email.replace(/\r\n/g, "")).toContain(bytes.toString("base64"));
+  it("downloads a zip and opens a mailto with the code", async () => {
+    const { click } = await open("?topic=catalog");
+    const created: Blob[] = [];
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: (b: Blob) => (created.push(b), "blob:kit"), revokeObjectURL: () => {} }));
+    $("download").click();
+    expect(created).toHaveLength(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    $("email").value = "not an email";
+    submit("mailForm");
+    expect(document.getElementById("kit-status")!.textContent).toContain("email address");
+    expect(click).toHaveBeenCalledTimes(1);
+    $("email").value = "dev@company.com";
+    submit("mailForm");
+    expect(click).toHaveBeenCalledTimes(3);
+    const links = click.mock.contexts.map((a) => (a as HTMLAnchorElement).href);
+    expect(links[1]).toBe("blob:kit");
+    expect(links[2]).toMatch(/^mailto:dev@company\.com\?subject=/);
+    expect(links[2]!.length).toBeLessThanOrEqual(1900);
   });
 });
 
-describe("owner review", () => {
-  async function load(search = "") {
-    window.history.replaceState(null, "", "/workshop/" + search);
-    await import("../public/workshop/workshop.js");
-  }
-  it.each(["catalog", "services"])(
-    "opens the right example and resets approval when testing %s",
-    async (topic) => {
-      await load("?topic=" + topic);
-      await vi.waitFor(() => expect(find("review").hidden).toBe(false));
-      expect(find("company").textContent).toBe(topic === "catalog" ? "Palm & Dune" : "Fix Bay");
-      expect(find("download").disabled).toBe(true);
-      find("approve").click();
-      expect(find("download").disabled).toBe(false);
-      find("email-engineer").click();
-      expect(find("email-panel").hidden).toBe(false);
-      find("query").value = "unknown";
-      find("query").dispatchEvent(new window.Event("input", { bubbles: true }));
-      expect(find("approve").checked).toBe(false);
-      expect(find("approve").disabled).toBe(true);
-      expect(find("download").disabled).toBe(true);
-      expect(find("email-panel").hidden).toBe(true);
-      (document.getElementById("lookup") as HTMLFormElement).requestSubmit();
-      await vi.waitFor(() => expect(find("results").textContent).toContain("No matching offer"));
-      expect(find("approve").disabled).toBe(false);
-      expect(find("download").disabled).toBe(true);
-    },
-  );
+describe("core", () => {
+  it("folds word forms without fixture-specific aliases", () => {
+    const offers = [
+      { name: "Wheel repair", description: "Spokes", price: "5", currency: "AED", url: null, source: "json-ld" },
+      { name: "Gift boxes", description: "", price: null, currency: null, url: null, source: "microdata" },
+    ];
+    expect(searchOffers("wheel repairs", offers).returned.map((r) => r.offer.name)).toEqual(["Wheel repair"]);
+    expect(searchOffers("repairing wheels please", offers).returned).toHaveLength(1);
+    const noPrice = searchOffers("gift box", offers);
+    expect(noPrice.returned).toHaveLength(0);
+    expect(noPrice.missed[0]!.reason).toContain("no price");
+    const mixed = searchOffers("mug", [
+      { name: "Text mug", description: "", price: "9", currency: "USD", url: null, source: "page-text" },
+      { name: "Script mug", description: "", price: "9", currency: "USD", url: null, source: "json-ld", scripted: true },
+      { name: "Bowl", description: "", price: "9", currency: "USD", url: null, source: "json-ld" },
+    ]);
+    expect(mixed.returned.map((r) => [r.offer.name, r.note])).toEqual([["Text mug", "Text only \u2014 price may be misread"]]);
+    expect(mixed.missed.map((r) => r.offer.name)).toEqual(["Script mug"]);
+    expect(mixed.others).toBe(1);
+    expect(searchOffers("the", offers).empty).toBe(true);
+    expect(Object.keys(examples)).toEqual(["gift", "bike"]);
+  });
 
-  it("shows one source illustration, preserves entered data and clears permission after editing HTML", async () => {
-    await load("?topic=general");
-    expect(find("setup").hidden).toBe(false);
-    expect(find("bike").hasAttribute("hidden")).toBe(true);
-    expect(find("palm").hasAttribute("hidden")).toBe(false);
-    find("site").value = "own";
-    find("site").dispatchEvent(new window.Event("change"));
-    find("sample").click();
-    find("right").click();
-    find("run").click();
-    await vi.waitFor(() => expect(find("review").hidden).toBe(false));
-    find("approve").click();
-    find("back").click();
-    expect(find("source").value).toContain("Medjool");
-    expect(find("approve").checked).toBe(false);
-    find("source").dispatchEvent(new window.Event("input", { bubbles: true }));
-    expect(find("right").checked).toBe(false);
+  it("writes a valid STORE zip", () => {
+    const files = { "a.txt": "hello", "dir/é.json": '{"x":1}' };
+    const zip = makeZip(files);
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    const end = zip.length - 22;
+    expect(view.getUint32(end, true)).toBe(0x06054b50);
+    expect(view.getUint16(end + 10, true)).toBe(2);
+    let at = view.getUint32(end + 16, true);
+    const names: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      expect(view.getUint32(at, true)).toBe(0x02014b50);
+      expect(view.getUint16(at + 10, true)).toBe(0); // STORE
+      const [crc, size, nameLen, extra, comment, local] = [16, 24, 28, 30, 32, 42].map((o, j) =>
+        j === 0 || j === 1 || j === 5 ? view.getUint32(at + o, true) : view.getUint16(at + o, true));
+      const name = new TextDecoder().decode(zip.subarray(at + 46, at + 46 + nameLen!));
+      names.push(name);
+      const data = zip.subarray(local! + 30 + nameLen!, local! + 30 + nameLen! + size!);
+      expect(new TextDecoder().decode(data)).toBe((files as Record<string, string>)[name]);
+      expect(nodeCrc32(data)).toBe(crc);
+      expect(view.getUint32(local!, true)).toBe(0x04034b50);
+      at += 46 + nameLen! + extra! + comment!;
+    }
+    expect(names).toEqual(["a.txt", "dir/é.json"]);
+  });
+
+  it("builds JSON-LD and llms.txt from the offers and truncates the email body", () => {
+    const kit = makeKit(examples.bike.page, "Service");
+    const json = JSON.parse(kit.jsonld.replace(/^<script[^>]*>|<\/script>$/g, ""));
+    expect(json["@graph"][1]).toMatchObject({ "@type": "Service", name: "Bike tune-up", offers: { price: "110", priceCurrency: "AED" } });
+    expect(kit.llms).toContain("- [Bike tune-up](https://fix-bay.example/tune-up): Gear adjustment and brake inspection. Price: AED 110.");
+    expect(Object.keys(kit.files)).toEqual(["README.txt", "product-jsonld.html", "llms.txt"]);
+
+    const big = { ...examples.gift.page, offers: Array.from({ length: 40 }, (_, i) => ({ ...examples.gift.page.offers[0]!, name: `Box ${i}` })) };
+    const mail = makeMailto("dev@company.com", makeKit(big));
+    const body = decodeURIComponent(mail.split("&body=")[1]!);
+    expect(mail.length).toBeLessThanOrEqual(1900);
+    expect(MAILTO_LIMIT).toBe(1900);
+    expect(body).toContain("Full code is in the attached download (agent-ready-fixes-" + makeKit(big).host + ".zip).");
+    expect(() => makeMailto("dev@company.com", makeKit({ ...big, offers: big.offers.map((o) => ({ ...o, name: "🚲".repeat(60) })) }))).not.toThrow();
+    const small = { ...examples.bike.page, offers: examples.bike.page.offers.slice(0, 1) };
+    expect(makeMailto("dev@company.com", makeKit(small))).not.toContain("attached%20download");
   });
 });

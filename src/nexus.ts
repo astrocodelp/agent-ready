@@ -3,14 +3,12 @@
  * default model is `auto` (Nexus Auto), which picks a model per request and
  * runs on Ultra-fast endpoints once Fireworks enables them on the account. A
  * Nexus key refuses pinned open-weight ids; with a Fireworks platform key,
- * NEXUS_MODEL can pin one such as the Ultra-fast router below.
+ * NEXUS_MODEL can pin one.
  * Docs: https://docs.fireworks.ai/nexus/auto
  */
 
 export const NEXUS_BASE_URL = "https://api.fireworks.ai/inference/v1";
 export const NEXUS_AUTO = "auto";
-export const ULTRA_FAST_MODEL =
-  "accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast";
 
 export interface ChatMessage {
   readonly role: "system" | "user" | "assistant";

@@ -39,11 +39,10 @@ describe("free site sample", () => {
     expect(result.selection).toHaveLength(checked);
     expect(result.selection[0]).toBe(home);
     expect(result.more).toBe(Math.min(500, total - 1) - (checked - 1));
-    const sitemap = total > 500 ? 0 : 1;
-    expect(result.requests).toBe(checked + 1 + sitemap);
+    expect(result.requests).toBe(checked + 1 + 1 + 2);
     expect(result.cacheSeconds).toBe(600);
     expect(calls.filter(url => url.endsWith("robots.txt"))).toHaveLength(1);
-    expect(calls.filter(url => url.endsWith("sitemap.xml"))).toHaveLength(sitemap);
+    expect(calls.filter(url => url.endsWith("sitemap.xml"))).toHaveLength(1);
     expect(peak()).toBeLessThanOrEqual(3);
     if (total > 3) expect(peak()).toBe(3);
     expect(onProgress).toHaveBeenLastCalledWith(checked, 20);
@@ -84,21 +83,20 @@ describe("free site sample", () => {
   });
 
   it("includes a large storefront but caps metadata, HTML, and aggregate bytes independently", async () => {
-    const large = 1536 * 1024;
+    const large = 5 * 1024 * 1024;
     const { fetcher } = fake({ "/": html(catalog(25)) }, html("<p>Item</p>"));
     const limits: number[] = [];
     const result = await crawlSite(home, { signal, fetcher: async (url, opts) => {
       limits.push(opts!.maxBytes!);
       const file = await fetcher(url, opts);
-      return file.status === 200 ? { ...file, body: file.body.padEnd(1_440_000) } : file;
+      return file.status === 200 ? { ...file, body: file.body.padEnd(4_800_000) } : file;
     } });
-    expect(limits.slice(0, 3)).toEqual([512 * 1024, large, 512 * 1024]);
-    expect(result.selection).toHaveLength(8);
+    expect(limits.slice(0, 3)).toEqual([512 * 1024, large, 2 * 1024 * 1024]);
     expect(result.pages).toHaveLength(20);
-    expect(result.attemptedSelection).toHaveLength(20);
-    expect(result.cacheSeconds).toBe(0);
-    expect(result.bytes).toBe(12 * 1024 * 1024);
-    expect(result.pages[8]?.reason).toContain("size limit");
+    expect(result.bytes).toBeLessThanOrEqual(48 * 1024 * 1024);
+    expect(result.bytes).toBeGreaterThan(40 * 1024 * 1024);
+    expect(result.pages.some(page => page.notes?.[0]?.startsWith("Page truncated at"))).toBe(true);
+    expect(result.pages.some(page => page.reason?.includes("limit"))).toBe(true);
   });
 
   it("uses only the stored sample for later requests", async () => {
@@ -106,10 +104,10 @@ describe("free site sample", () => {
     const selection = [home, origin + "/products/kept"];
     const result = await crawlSite(origin + "/products/new", { signal, selection, fetcher });
     expect(result.selection).toEqual(selection);
-    expect(calls).toEqual([origin + "/robots.txt", ...selection]);
+    expect(calls).toEqual([origin + "/robots.txt", origin + "/sitemap.xml", origin + "/llms.txt", origin + "/.well-known/agent-card.json", ...selection]);
     for (const bad of [[], [home, "https://elsewhere.example/"], Array(21).fill(home), [origin + "/checkout"]])
       await expect(crawlSite(home, { signal, selection: bad, fetcher })).rejects.toThrow();
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(6);
   });
 
   it("honors canonical links and keeps duplicate targets out of the stored sample", async () => {
@@ -162,11 +160,11 @@ describe("public URL and crawl policies", () => {
         '<a href="/newsfeed" rel="nofollow">More</a><a href="/hidden" hidden>Hidden</a>'),
     });
     const result = await crawlSite(home, { signal, fetcher });
-    expect(calls).toEqual([origin + "/robots.txt", home, origin + "/sitemap.xml"]);
+    expect(calls).toEqual([origin + "/robots.txt", home, origin + "/sitemap.xml", origin + "/llms.txt", origin + "/.well-known/agent-card.json"]);
     expect(result.selection).toEqual([home]);
   });
 
-  it("enforces uncached robots rules while checking up to 20 public pages", async () => {
+  it("enforces robots rules without letting its cache headers expire the report", async () => {
     const { fetcher, calls } = fake({
       "/robots.txt": { ...robots("User-agent: *\nDisallow: /products/item-1$"), privateResponse: true },
       "/": html(catalog(25)),
@@ -174,19 +172,57 @@ describe("public URL and crawl policies", () => {
     const result = await crawlSite(home, { signal, fetcher });
     expect(result.selection).toHaveLength(20);
     expect(calls).not.toContain(origin + "/products/item-1");
-    expect(result.cacheSeconds).toBe(0);
+    expect(result.cacheSeconds).toBe(600);
   });
 
-  it("returns no evidence when robots permissions cannot be established", async () => {
-    for (const file of [{ status: 503 }, { status: 401 }, robots("<html>challenge</html>"),
-      { ...robots("User-agent: *"), truncated: true }, robots("User-agent: *\nDisallow: /")]) {
-      const { fetcher, calls } = fake({ "/robots.txt": file }, html("<h1>Blocked</h1>"));
+  it("tolerates robots.txt cookies, byte marks, replacement characters and unreadable bodies", async () => {
+    const body = "\uFEFFUser-agent: *\nDisallow: /products/item-1$\n\uFFFD\nnot a directive\n";
+    const { fetcher, calls } = fake({
+      "/robots.txt": { ...robots(body), contentType: "text/plain; charset=utf-8", privateResponse: true, cacheSeconds: 0 },
+      "/": html(catalog(3)),
+    }, html("<p>Item</p>"));
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(result.signals.robots).toBe("found");
+    expect(result.selection).toHaveLength(3);
+    expect(calls).not.toContain(origin + "/products/item-1");
+  });
+
+  it("allows everything when robots.txt is missing, forbidden, unreadable or unavailable, and notes failures", async () => {
+    const cases: Array<[Partial<FetchResult>, string, string | null]> = [
+      [{ status: 404 }, "missing", null],
+      [{ status: 401 }, "missing", null],
+      [{ status: 503 }, "unavailable", "HTTP 503"],
+      [robots("<html>challenge</html>"), "unavailable", "could not be read"],
+    ];
+    for (const [file, status, note] of cases) {
+      const { fetcher } = fake({ "/robots.txt": file }, html("<h1>Open</h1>"));
       const result = await crawlSite(home, { signal, fetcher });
-      expect(result.pages[0]?.reason).toContain("robots.txt");
-      expect(result.selection).toEqual([]);
-      expect(result.cacheSeconds).toBe(0);
-      expect(calls).toEqual([origin + "/robots.txt"]);
+      expect(result.signals.robots).toBe(status);
+      expect(result.pages[0]?.html).toContain("Open");
+      if (note) {
+        expect(result.pages[0]?.notes?.join(" ")).toContain(note);
+        expect(result.cacheSeconds).toBe(0);
+      }
     }
+    const failing = await crawlSite(home, { signal, fetcher: async (url, opts) => {
+      if (url.pathname === "/robots.txt") throw Error("offline");
+      return fake({}, html("<h1>Open</h1>")).fetcher(url, opts);
+    } });
+    expect(failing.pages[0]?.html).toContain("Open");
+    expect(failing.pages[0]?.notes?.join(" ")).toContain("robots.txt could not be fetched");
+  });
+
+  it("still honors a Disallow rule for the whole site", async () => {
+    const { fetcher, calls } = fake({ "/robots.txt": robots("User-agent: *\nDisallow: /") }, html("<h1>Blocked</h1>"));
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(result.pages[0]?.reason).toContain("robots.txt");
+    expect(result.selection).toEqual([]);
+    expect(calls).not.toContain(home);
+  });
+
+  it("reports which AI crawlers robots.txt blocks", async () => {
+    const { fetcher } = fake({ "/robots.txt": robots("User-agent: GPTBot\nDisallow: /\nUser-agent: ClaudeBot\nDisallow: /private\nUser-agent: *\nAllow: /") }, html("<h1>Open</h1>"));
+    expect((await crawlSite(home, { signal, fetcher })).signals.blockedBots).toEqual(["GPTBot"]);
   });
 
   it("checks robots rules at every hop, including escaped characters, wildcards, path ends and AgentReady groups", async () => {
@@ -202,9 +238,8 @@ describe("public URL and crawl policies", () => {
     expect(calls.some(path => /(?:old|%6f|blocked|test$)/.test(path))).toBe(false);
   });
 
-  it("honors both HTML and header noindex, private and oversize flags and preserves the shortest TTL", async () => {
-    const blocked = [html('<meta name="robots" content="none">'), { noindex: true }, { privateResponse: true },
-      { truncated: true }, { body: "x".repeat(1536 * 1024 + 1) }, { contentType: "application/json" }];
+  it("skips noindex and non-HTML inner pages and preserves the shortest TTL", async () => {
+    const blocked = [html('<meta name="robots" content="none">'), { noindex: true }, { contentType: "application/json" }];
     for (const file of blocked) {
       const { fetcher } = fake({ "/": html(link("/item")), "/item": { ...html("Private"), ...file } });
       const result = await crawlSite(home, { signal, fetcher });
@@ -216,6 +251,53 @@ describe("public URL and crawl policies", () => {
     }
     const { fetcher } = fake({ "/": { ...html(link("/item")), cacheSeconds: 30 }, "/item": { ...html("Detail"), cacheSeconds: 9 } });
     expect((await crawlSite(home, { signal, fetcher })).cacheSeconds).toBe(9);
+  });
+
+  it("reads a cookie-setting page but never caches it", async () => {
+    const { fetcher } = fake({ "/": { ...html("<h1>Shop</h1>"), privateResponse: true, cacheSeconds: 0 } });
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(result.pages[0]?.html).toContain("Shop");
+    expect(result.selection).toEqual([home]);
+    expect(result.cacheSeconds).toBe(0);
+  });
+
+  it("reports a noindex entry page as evidence without following its links", async () => {
+    for (const file of [html('<meta name="robots" content="noindex">' + link("/products/a")), { ...html(link("/products/a")), noindex: true }]) {
+      const { fetcher, calls } = fake({ "/": file }, html("<p>Item</p>"));
+      const result = await crawlSite(home, { signal, fetcher });
+      expect(result.pages[0]).toMatchObject({ url: home, noindex: true });
+      expect(result.pages[0]?.html).toBeDefined();
+      expect(calls).not.toContain(origin + "/products/a");
+    }
+  });
+
+  it("parses the prefix of an oversized page and records the truncation", async () => {
+    const big = { ...html("<h1>Large</h1>"), truncated: true };
+    const { fetcher } = fake({ "/": big });
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(result.pages[0]?.html).toContain("Large");
+    expect(result.pages[0]?.notes).toEqual(["Page truncated at 5 MB"]);
+    expect(result.selection).toEqual([home]);
+  });
+
+  it("detects llms.txt and an agent card without treating HTML as either", async () => {
+    const { fetcher } = fake({
+      "/": html("<h1>Home</h1>"),
+      "/llms.txt": { ...robots("# Shop"), contentType: "text/plain" },
+      "/.well-known/agent-card.json": { body: "{\"name\":\"Shop\"}", contentType: "application/json" },
+    });
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(result.signals).toMatchObject({ llmsTxt: "found", agentCard: "found", sitemap: "absent" });
+    const html404 = fake({ "/": html("<h1>Home</h1>"), "/llms.txt": html("<h1>Not found</h1>"), "/.well-known/agent-card.json": html("<h1>x</h1>") });
+    expect((await crawlSite(home, { signal, fetcher: html404.fetcher })).signals).toMatchObject({ llmsTxt: "absent", agentCard: "absent" });
+  });
+
+  it("reports unreadable llms.txt and agent card probes as unverified, never absent", async () => {
+    const { fetcher } = fake({ "/": html("<h1>Home</h1>"), "/llms.txt": { status: 503 }, "/.well-known/agent-card.json": { status: 403 } });
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(result.signals).toMatchObject({ llmsTxt: "unverified", agentCard: "unverified" });
+    expect(result.pages[0]?.notes).toEqual(expect.arrayContaining(["Couldn't read llms.txt this time."]));
+    expect(result.cacheSeconds).toBe(0);
   });
 
   it("permits one initial www alias, checks its own policy and blocks later origin changes", async () => {
@@ -242,12 +324,11 @@ describe("public URL and crawl policies", () => {
   });
 
   it("uses only original public links for retrying redirects and timeouts", async () => {
-    const paths = ["/old", "/slow", "/blocked", "/private-cookie", "/noindex"];
+    const paths = ["/old", "/slow", "/blocked", "/noindex"];
     const { fetcher } = fake({
       "/": html(paths.map(p => link(p)).join("")),
       "/old": redirect(origin + "/resolved"),
       "/blocked": redirect("https://elsewhere.example/"),
-      "/private-cookie": { privateResponse: true },
       "/noindex": html('<meta name="robots" content="noindex">'),
     }, html("Public"));
     const result = await crawlSite(home, { signal, fetcher: async (url, opts) => {
@@ -259,20 +340,76 @@ describe("public URL and crawl policies", () => {
     expect(JSON.stringify(result.pages)).not.toContain("Details stay private");
   });
 
-  it("stops the entire crawl if robots permissions cannot be verified on a www redirect", async () => {
+  it("treats a forbidden robots.txt on a www redirect as allow-all", async () => {
     const www = "https://www.shop.example";
-    const { fetcher, calls } = fake({
+    const { fetcher } = fake({
       [origin + "/products"]: redirect(www + "/products"),
       [www + "/robots.txt"]: { status: 403 },
+      [www + "/products"]: html("<h1>Products</h1>"),
     });
     const result = await crawlSite(origin + "/products", { signal, fetcher });
-    expect(result.selection).toEqual([]);
-    expect(result.cacheSeconds).toBe(0);
-    expect(calls).toEqual([origin + "/robots.txt", origin + "/products", www + "/robots.txt"]);
+    expect(result.pages[0]).toMatchObject({ url: www + "/products", html: expect.stringContaining("Products") });
+    expect(result.signals.robots).toBe("missing");
   });
 });
 
 describe("sitemaps and limits", () => {
+  const sitemap = html("<urlset><url><loc>/products/a</loc></url></urlset>");
+  const flaky = (first: Partial<FetchResult> | "throw", rest = sitemap) => {
+    let hits = 0;
+    const base = fake({ "/": html(link("/products/a")), "/sitemap.xml": rest }, html("<p>Item</p>"));
+    const fetcher: Fetcher = async (url, opts) => {
+      if (url.pathname === "/sitemap.xml" && !hits++ && first === "throw") throw Error("reset");
+      if (url.pathname === "/sitemap.xml" && hits === 1 && first !== "throw") return { status: 200, body: "", contentType: "text/html", privateResponse: false, ...first };
+      return base.fetcher(url, opts);
+    };
+    return { fetcher, hits: () => hits };
+  };
+
+  it("retries a flaky sitemap once and still reports it as found", async () => {
+    for (const first of ["throw", { status: 503 }, { status: 429 }] as const) {
+      const { fetcher, hits } = flaky(first);
+      const result = await crawlSite(home, { signal, fetcher });
+      expect(result.signals.sitemap).toBe("found");
+      expect(hits()).toBe(2);
+    }
+  });
+
+  it("marks a sitemap that keeps failing as unverified, with a page note and no cache", async () => {
+    for (const bad of [{ status: 503 }, { status: 403 }, { status: 200, body: "<urlset", contentType: "application/xml" }]) {
+      const { fetcher } = fake({ "/": html("<h1>Home</h1>"), "/sitemap.xml": bad });
+      const result = await crawlSite(home, { signal, fetcher });
+      expect(result.signals.sitemap).toBe("unverified");
+      expect(result.pages[0]?.notes).toContain("Couldn't read the sitemap this time.");
+      expect(result.cacheSeconds).toBe(0);
+    }
+    const timeout: Fetcher = async url => {
+      if (url.pathname === "/sitemap.xml") throw Error("timeout");
+      return { status: url.pathname === "/" ? 200 : 404, body: "<h1>Home</h1>", contentType: "text/html", privateResponse: false };
+    };
+    expect((await crawlSite(home, { signal, fetcher: timeout })).signals.sitemap).toBe("unverified");
+  });
+
+  it("calls the sitemap absent only when every candidate is 404 or 410 and robots listed none", async () => {
+    const gone = fake({ "/": html("<h1>Home</h1>"), "/sitemap.xml": { status: 410 } });
+    expect((await crawlSite(home, { signal, fetcher: gone.fetcher })).signals.sitemap).toBe("absent");
+    const listed = fake({
+      "/": html("<h1>Home</h1>"),
+      "/robots.txt": robots("Sitemap: " + origin + "/map.xml"),
+      "/map.xml": { status: 503 },
+    });
+    expect((await crawlSite(home, { signal, fetcher: listed.fetcher })).signals.sitemap).toBe("unverified");
+    const noRobots = fake({ "/": html("<h1>Home</h1>"), "/robots.txt": { status: 500 } });
+    expect((await crawlSite(home, { signal, fetcher: noRobots.fetcher })).signals.sitemap).toBe("unverified");
+  });
+
+  it("reads robots, sitemap and probes before any further page and keeps them out of the page budget", async () => {
+    const { fetcher, calls } = fake({ "/": html(catalog(25)) }, html("<p>Item</p>"));
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(calls.slice(0, 5)).toEqual(["/robots.txt", "/", "/sitemap.xml", "/llms.txt", "/.well-known/agent-card.json"].map(path => origin + path));
+    expect(result.signals.sitemap).toBe("absent");
+  });
+
   it("reads only same-origin URL entries from a bounded sitemap index", async () => {
     const { fetcher, calls } = fake({
       "/": html("<h1>Home</h1>"),
@@ -293,7 +430,7 @@ describe("sitemaps and limits", () => {
       '<!DOCTYPE urlset SYSTEM "https://other.example/o"><urlset><url><loc>/ignored</loc></url></urlset>']) {
       const { fetcher, calls } = fake({ "/": html("Home"), "/sitemap.xml": html(body) });
       expect((await crawlSite(home, { signal, fetcher })).selection).toEqual([home]);
-      expect(calls).toHaveLength(3);
+      expect(calls).toHaveLength(5);
     }
   });
 
@@ -307,11 +444,12 @@ describe("sitemaps and limits", () => {
     }
     const { fetcher, calls, peak } = fake(files, html("<h1>Final</h1>"));
     const result = await crawlSite(home, { signal, fetcher });
-    expect(result.requests).toBe(32);
-    expect(calls).toHaveLength(32);
+    // 40 page reads share one budget; robots, sitemap, llms.txt and the agent card are reserved separately.
+    expect(result.requests).toBe(44);
+    expect(calls).toHaveLength(44);
     expect(peak()).toBeLessThanOrEqual(3);
     expect(result.cacheSeconds).toBe(0);
-    expect(result.bytes).toBeLessThanOrEqual(12 * 1024 * 1024);
+    expect(result.bytes).toBeLessThanOrEqual(48 * 1024 * 1024);
     expect(result.pages.some(page => page.reason?.includes("limit"))).toBe(true);
   });
 
@@ -328,19 +466,19 @@ describe("sitemaps and limits", () => {
     expect(result.cacheSeconds).toBe(0);
     expect(result.selection).toEqual([home]);
     expect(result.pages.at(-1)?.reason).toContain("deadline");
-    expect(result.requests).toBeLessThanOrEqual(4);
+    expect(result.requests).toBeLessThanOrEqual(6);
   });
 });
 
 describe("public fetch metadata", () => {
   afterEach(() => vi.unstubAllGlobals());
   it.each([
-    ["public, max-age=60", "Accept-Encoding", true],
-    ["max-age=60", "", false],
-    ["public, private", "", false],
-    ["public, no-store", "", false],
-    ["public", "Cookie", false],
-  ])("restricts anonymous HTML when Set-Cookie is present (%s, %s)", async (control,vary,allowed) => {
+    ["public, max-age=60", "Accept-Encoding"],
+    ["max-age=60", ""],
+    ["public, private", ""],
+    ["public, no-store", ""],
+    ["public", "Cookie"],
+  ])("reads anonymous HTML that sets a cookie without caching it (%s, %s)", async (control, vary) => {
     vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
       expect(new Headers(init.headers).has("cookie")).toBe(false);
       if (url.pathname !== "/") return new Response("", {status:404});
@@ -349,9 +487,19 @@ describe("public fetch metadata", () => {
       }});
     });
     const result = await crawlSite(home, {signal});
-    expect(!!result.pages[0]?.html).toBe(allowed);
+    expect(result.pages[0]?.html).toContain("Shop");
     expect(result.cacheSeconds).toBe(0);
     expect((await publicFetch(new URL(home))).privateResponse).toBe(true);
+  });
+  it("decodes the declared charset and strips a byte order mark", async () => {
+    vi.stubGlobal("fetch", async () => new Response(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("café")]), {
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    }));
+    expect((await publicFetch(new URL(home))).body).toBe("café");
+    vi.stubGlobal("fetch", async () => new Response(Buffer.from([0x63, 0x61, 0x66, 0xe9]), {
+      headers: { "content-type": "text/html; charset=iso-8859-1" },
+    }));
+    expect((await publicFetch(new URL(home))).body).toBe("café");
   });
   it("reports truncated streams, noindex headers, and remaining shared cache lifetime", async () => {
     const request = vi.fn(async () => new Response("too long", {

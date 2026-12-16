@@ -3,13 +3,6 @@ export interface ExternalFileCapabilities {
   outputMimeTypes: string[];
 }
 
-export interface ExternalSkill {
-  id: string;
-  name: string;
-  description: string;
-  tags: string[];
-}
-
 export interface ExternalInterface {
   url: string;
   version: "0.3" | "1.0";
