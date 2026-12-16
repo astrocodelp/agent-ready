@@ -177,15 +177,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .source-method input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .source-method label:has(:checked) { background: white; color: var(--ink); box-shadow: var(--shadow); }
 .source-method label:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: 1px; }
-#scan-scope {
-  margin: 0 0 16px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  font-size: .9375rem;
-  background: var(--rule);
-}
-#scan-scope label { text-align: center; }
-#scan-scope:disabled input { cursor: wait; }
-#site-options .hint { margin-block: 4px 12px; }
+#site-options { margin-block-start: 12px; }
 .site-opt-in { display: flex; align-items: flex-start; gap: 10px; font-size: .875rem; font-weight: 600; }
 .site-opt-in small { font-weight: 400; margin-block-start: 2px; }
 #site-progress { display: flex; align-items: center; gap: 14px; }

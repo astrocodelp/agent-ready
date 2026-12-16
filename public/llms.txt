@@ -20,7 +20,7 @@
 ## Public website scan
 
 - [Check up to 20 public pages free](/#scanner) with permission. The website report prioritizes the homepage, products and services. The same sample applies for 24 hours.
-- POST /api/site-scan with application/json and a url field. Optional nexus defaults to false. Only with explicit consent, set it to true to send issue types, priority levels and page counts to Fireworks for ranking. Use the single-page check for a fresh retest.
+- POST /api/site-scan with application/json and a url field. Optional nexus defaults to false. Only with explicit consent, set it to true to send issue types, priority levels and page counts for AI ranking. Use the single-page check for a fresh retest.
 - [Scan API](/api/scan?url=https://example.com) returns a JSON report and implementation plan. The scanner reads public source files. It does not execute tools or verify live Agent Card endpoints.
 - The home page offers check_ai_readiness to compatible WebMCP clients.
 

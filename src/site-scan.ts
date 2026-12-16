@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { digest } from "./core/card.js";
 import type { Fetcher } from "./fetcher.js";
 import type { NexusConfig } from "./nexus.js";
-import { crawlSite, normalizeSiteUrl } from "./site-crawl.js";
+import { crawlSite, normalizeSiteUrl, PAGE_LIMIT } from "./site-crawl.js";
 import { analyzeSite, type SiteFinding, type SitePage } from "./site-evidence.js";
 import { canReview, MODEL_RESERVATION, prioritize, reviewSite, REVIEW_VERSION, STOP_NEXUS } from "./site-nexus.js";
 import type { SiteStore } from "./site-store.js";
@@ -51,8 +51,8 @@ export interface SiteOptions {
 
 const DAY = 86_400;
 const PREFIX = "site:v1:";
-const busy = () => new SiteError(429, "Too many website checks. Try again later or check a single page.");
-const offline = () => new SiteError(503, "Website checks are temporarily unavailable. Try a single page.");
+const busy = () => new SiteError(429, "Too many website checks. Try again in a few minutes.");
+const offline = () => new SiteError(503, "Website checks are temporarily unavailable. Please try again in a few minutes.");
 function log(fields: object) {
   if (process.env.VERCEL_ENV === "production") console.info("site-scan", JSON.stringify(fields));
 }
@@ -71,7 +71,7 @@ export function createSiteScanner({ store, nexus, fetcher, dailyReviews }: SiteO
     const quota = PREFIX + "domain:" + host;
     const visitor = digest(client);
     const lock = base + ":lock";
-    const sampleKey = base + ":sample";
+    const sampleKey = base + ":sample:v2";
     const mode = input.nexus ? REVIEW_VERSION : "rules";
     const reportKey = (sample: Sample) => base + ":report:" + mode + ":" + digest([sample.urls, sample.expires]);
     let acquired = false;
@@ -115,7 +115,8 @@ export function createSiteScanner({ store, nexus, fetcher, dailyReviews }: SiteO
       const publicSample = !!sample || crawl.entryIsPublic;
       if (!sample && checked.length) {
         const urls = crawl.attemptedSelection;
-        if (urls.length) {
+        // Do not freeze an undersized selection when there are still candidates.
+        if (urls.length && (crawl.more === 0 || urls.length === PAGE_LIMIT)) {
           sample = { urls, expires: Date.now() + DAY * 1000, more: crawl.more };
           if (!await store.put(sampleKey, sample, DAY, true)) throw offline();
         }
@@ -161,7 +162,7 @@ export function createSiteScanner({ store, nexus, fetcher, dailyReviews }: SiteO
       return report;
     } catch (error) {
       if (error instanceof SiteError) throw error;
-      if (signal.aborted) throw new SiteError(504, "The website check timed out. Try a single page.");
+      if (signal.aborted) throw new SiteError(504, "The website check timed out. Please try again in a few minutes.");
       throw offline();
     } finally {
       if (acquired) await store.release(lock, id).catch(() => {});

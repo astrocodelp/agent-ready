@@ -166,6 +166,17 @@ describe("public URL and crawl policies", () => {
     expect(result.selection).toEqual([home]);
   });
 
+  it("enforces uncached robots rules while checking up to 20 public pages", async () => {
+    const { fetcher, calls } = fake({
+      "/robots.txt": { ...robots("User-agent: *\nDisallow: /products/item-1$"), privateResponse: true },
+      "/": html(catalog(25)),
+    }, html("<p>Item</p>"));
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(result.selection).toHaveLength(20);
+    expect(calls).not.toContain(origin + "/products/item-1");
+    expect(result.cacheSeconds).toBe(0);
+  });
+
   it("returns no evidence when robots permissions cannot be established", async () => {
     for (const file of [{ status: 503 }, { status: 401 }, robots("<html>challenge</html>"),
       { ...robots("User-agent: *"), truncated: true }, robots("User-agent: *\nDisallow: /")]) {

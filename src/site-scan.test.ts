@@ -110,6 +110,15 @@ describe("site review budget and evidence", () => {
     expect(JSON.stringify(await outsider.run(false))).not.toContain("hidden-document");
   });
 
+  it("rediscovers the catalog when a failed crawl left only the homepage eligible", async () => {
+    const { run, profile } = fixture();
+    profile.status = 404;
+    expect((await run(false)).pages.filter(p => p.status === "checked")).toHaveLength(1);
+    profile.status = 200;
+    expect((await run(false)).pages.filter(p => p.status === "checked")).toHaveLength(20);
+    expect((await run(false)).cached).toBe(true);
+  });
+
   it("falls back before making a call when the daily reservation or provider is unavailable", async () => {
     const { run, provider } = fixture({ dailyReviews: 0 });
     expect((await run()).analysis).toBe("fallback");

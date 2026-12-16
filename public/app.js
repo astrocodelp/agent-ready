@@ -17,12 +17,13 @@ document.defaultView?.addEventListener("hashchange", routeServiceLink);
 const $ = (id) => document.getElementById(id);
 mountCodeReview(document, download);
 mountExample();
-const renderOffers = mountOffers(download);
-const site = mountSiteScan(download, (url) => {
+function retestPage(url) {
   $("url").value = url;
   checkAddress(true);
   $("scan-status").focus();
-});
+}
+const renderOffers = mountOffers(download, retestPage);
+const site = mountSiteScan(download, retestPage);
 let current = null;
 let availability;
 const drafts = new Map();
@@ -185,7 +186,7 @@ function showChoices() {
     const label = el("label", {}, [input, el("span", {}, [el("strong", { text: title }), note])]);
     drafts.set(id, { artifact, input, note, label });
   }
-  help.textContent = "Fireworks Nexus uses public page content to draft the files you select. Model charges may apply to the server account.";
+  help.textContent = "AI uses the public page to draft your selected files. Usage may incur charges for the server owner.";
   $("choices").replaceChildren(...[...drafts.values()].map(({ label }) => label));
   $("draft-controls").hidden = false;
   refreshButton();
@@ -316,9 +317,6 @@ $("scan-form").addEventListener("submit", async (event) => {
   await checkAddress();
 });
 
-// An offer retest must always read just that page, even after changing scope.
-$("retest").addEventListener("click", site.selectPage, { capture: true });
-
 async function checkAddress(keepSite = false) {
   const input = $("url");
   const button = $("scan-button");
@@ -349,9 +347,9 @@ async function checkAddress(keepSite = false) {
   input.removeAttribute("aria-invalid");
   status.classList.remove("error");
   input.readOnly = button.disabled = true;
-  site.setBusy(true);
+  site.setBusy(true, !keepSite);
   try {
-    if ($("scope-site").checked) {
+    if (!keepSite) {
       await site.run(url);
       return;
     }
