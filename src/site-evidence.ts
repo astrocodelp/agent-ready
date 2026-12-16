@@ -25,7 +25,7 @@ export interface SiteFinding {
 // distinction between a demonstrated disagreement and a missing match.
 const rules = {
   "price-conflict": {
-    category: "catalog", severity: "high", title: "Visible and structured prices disagree",
+    category: "catalog", severity: "high", title: "Buyers and agents see different prices",
     fix: "Confirm the current price with the seller. Publish the same amount and currency on the page and in the Offer.",
     retest: "Check the page again and compare both prices with the approved amount.",
   },
@@ -35,8 +35,8 @@ const rules = {
     retest: "Check both links again and verify the selected item on staging before confirming anything.",
   },
   offer: {
-    category: "catalog", severity: "medium", title: "No supported offer markup",
-    fix: "On the page that sells the item, connect a Schema.org Offer to the visible Product or Service in JSON-LD.",
+    category: "catalog", severity: "medium", title: "We couldn’t find the offer in the page’s structured data",
+    fix: "Give agents the same details buyers see. For example, if a bike tune-up costs AED 180, add that service, price and booking link to the page’s structured data.",
     retest: "Recheck the detail page and confirm the offer count matches the published items.",
   },
   identity: {
@@ -50,13 +50,13 @@ const rules = {
     retest: "Recheck that a buyer can distinguish a fixed total from a quote, deposit or recurring rate.",
   },
   route: {
-    category: "journey", severity: "medium", title: "No confirmed buying route",
-    fix: "Add one clearly labeled booking, purchase or quote link beside the offer and use the same public destination in JSON-LD.",
+    category: "journey", severity: "medium", title: "Where can a buyer book or buy?",
+    fix: "Put a link like “Book a repair” beside the price. Use the same link in the offer’s structured data.",
     retest: "Verify the destination on staging and check that the correct offer is selected.",
   },
   seller: {
-    category: "catalog", severity: "medium", title: "Seller could not be matched",
-    fix: "Show the seller’s name and identify the same company in Organization or LocalBusiness markup.",
+    category: "catalog", severity: "medium", title: "Who’s selling this?",
+    fix: "Use the same business name on the page and in the company details that agents read.",
     retest: "Recheck that the visible business and the structured seller agree.",
   },
   availability: {
@@ -70,7 +70,7 @@ const rules = {
     retest: "Read the linked terms and verify they apply to this item, then recheck the link.",
   },
   scope: {
-    category: "catalog", severity: "low", title: "Offer scope could not be confirmed",
+    category: "catalog", severity: "low", title: "What’s included in the price?",
     fix: "Describe what the buyer receives in the visible listing and use the same description in the structured item.",
     retest: "Compare the included work or goods with the public description after the change.",
   },

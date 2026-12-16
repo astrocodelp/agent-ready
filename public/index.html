@@ -20,8 +20,8 @@
       {
         "@context": "https://schema.org",
         "@type": "Service",
-        "name": "Forward deployed engineering",
-        "description": "Work with an engineer to publish your services, connect booking or checkout and test every release.",
+        "name": "Want us to make the changes?",
+        "description": "Our engineers can make your offers easier for agents to find and connect them to your booking or checkout flow.",
         "provider": { "@type": "Organization", "name": "Agent Ready" },
         "termsOfService": "/service-terms/",
         "offers": { "@type": "Offer", "identifier": "engineering", "url": "/request/" }
@@ -54,24 +54,19 @@
           <p class="lead">
             See if agents can find your products and services, read the right price and take a buyer to checkout.
           </p>
-          <fieldset id="scan-scope" class="source-method" aria-label="Pages to check">
-            <label><input id="scope-page" name="scope" type="radio" value="page" checked />This page</label>
-            <label><input id="scope-site" name="scope" type="radio" value="site" aria-describedby="site-help" />Up to 20 pages</label>
-          </fieldset>
           <form id="scan-form" novalidate>
             <label for="url">Public website address</label>
             <div class="row">
               <input id="url" name="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off"
-                     spellcheck="false" placeholder="https://your-site.com/services" maxlength="1024"
+                     spellcheck="false" placeholder="https://your-site.com" maxlength="1024"
                      aria-describedby="scan-help scan-status" required />
-              <button id="scan-button" type="submit" class="primary">Check page</button>
+              <button id="scan-button" type="submit" class="primary">Check site</button>
             </div>
-            <p id="scan-help" class="hint">Use a public HTTPS URL you can review. Leave out private details.</p>
-            <div id="site-options" hidden>
-              <p id="site-help" class="hint">We prioritize the homepage, products and services. The same sample applies for 24 hours.</p>
+            <p id="scan-help" class="hint">We’ll check up to 20 public pages we find, starting with your homepage, products and services.</p>
+            <div id="site-options">
               <label class="site-opt-in">
-                <input id="site-nexus" type="checkbox" autocomplete="off" aria-labelledby="nexus-label" aria-describedby="nexus-help" disabled />
-                <span><span id="nexus-label">Let Nexus prioritize fixes</span><small id="nexus-help">Fireworks receives only issue types, priority levels and page counts. Your URLs and code stay out of the request.</small></span>
+                <input id="site-nexus" type="checkbox" autocomplete="off" aria-labelledby="nexus-label" aria-describedby="nexus-help" />
+                <span><span id="nexus-label">Use AI to rank the fixes</span><small id="nexus-help">We share only the types of issues, their severity and how many pages they affect.</small></span>
               </label>
             </div>
             <p id="scan-status" class="status" role="status" tabindex="-1"></p>
@@ -149,8 +144,8 @@
         </div>
 
         <aside class="sample" aria-labelledby="sample-title">
-          <div class="caption">Try a buyer request · Sandbox</div>
-          <h2 id="sample-title">“Find me a bike tune-up in Dubai.”</h2>
+          <div class="caption">Try an example</div>
+          <h2 id="sample-title">“Can I afford a bike tune-up?”</h2>
           <div class="bike">
             <svg width="96" height="62" viewBox="0 0 96 62" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect width="96" height="62" rx="8" fill="#dbf369" stroke="none"/>
@@ -158,17 +153,17 @@
               <path d="M23 40 37 19 64 17 45 40zM45 40 34 12m-5 0h12m32 28L62 9h11q6 5-2 7"/>
               <circle cx="45" cy="40" r="3"/><path d="m45 40 4 6h3"/></g>
             </svg>
-            <div><strong>Spoke Dubai</strong><small>Fictional repair shop</small></div>
+            <div><strong>Spoke Dubai</strong><small>Bike tune-up · AED 180</small></div>
           </div>
           <form id="example">
-            <label for="limit">Buyer’s budget in AED</label>
+            <label for="limit">Your budget (AED)</label>
             <div class="row">
               <input id="limit" type="text" inputmode="decimal" value="200" maxlength="12" required pattern="[0-9]+([.][0-9]{1,2})?" />
-              <button type="submit">Check offer</button>
+              <button type="submit">Check budget</button>
             </div>
           </form>
-          <p id="decision" role="status">Try AED 150 or AED 200. No payment or real booking.</p>
-          <a id="open-shop" href="/merchant/#tune-up" hidden>Review sandbox booking <span aria-hidden="true">→</span></a>
+          <p id="decision" role="status">Try 150, then 200. This demo won’t book or charge you.</p>
+          <a id="open-shop" href="/merchant/#tune-up" hidden>Preview the booking <span aria-hidden="true">→</span></a>
         </aside>
       </section>
 
@@ -293,31 +288,31 @@
             <button type="button" id="site-download">Download report</button>
           </div>
         </header>
-        <p id="site-missing" hidden>This page is outside today’s sample. Choose “This page” above to check it now.</p>
+        <p id="site-missing" hidden>The address you entered isn’t among the pages selected for today’s check.</p>
         <div class="review">
           <section class="panel" aria-labelledby="fixes-title">
             <h3 id="fixes-title">What to fix first</h3>
             <div id="site-findings"></div>
           </section>
           <section class="panel" aria-labelledby="pages-title">
-            <h3 id="pages-title">Pages in this sample</h3>
-            <p>Open a page to see the evidence or run a fresh check. We read public HTML and leave booking and payment to you.</p>
+            <h3 id="pages-title">Page details</h3>
+            <p>Select a page to see what the agent found or check it again.</p>
             <div id="site-pages"></div>
           </section>
         </div>
         <section class="site-upgrade panel" aria-labelledby="review-title">
           <div>
-            <h3 id="review-title" tabindex="-1">Need a wider review?</h3>
-            <p>For US$149, an engineer reviews 21–100 pages on one site, recommends up to three fixes and retests up to 20 pages once within 14 days. Ask for a custom quote for larger sites.</p>
+            <h3 id="review-title" tabindex="-1">More than 20 pages?</h3>
+            <p>Get a review of up to 100 pages for US$149. We’ll show you what’s blocking buyers and how to fix it.</p>
           </div>
-          <a class="button primary" href="/request/">Request a catalog review</a>
+          <a class="button primary" href="/request/">See what’s included</a>
         </section>
       </section>
       <section id="next" class="panel" aria-labelledby="hire-title">
         <div>
           <article data-offer-id="engineering">
-            <h2 id="hire-title">Forward deployed engineering</h2>
-            <p>Work with an engineer to publish your services, connect booking or checkout and test every release.</p>
+            <h2 id="hire-title">Want us to make the changes?</h2>
+            <p>Our engineers can make your offers easier for agents to find and connect them to your booking or checkout flow.</p>
             <p class="service-links"><a href="/request/">Request a quote</a><a href="/service-terms/">Service terms</a></p>
           </article>
           <p id="engagement">We agree on monthly scope and price before work starts. Your team approves every release and controls payments.</p>

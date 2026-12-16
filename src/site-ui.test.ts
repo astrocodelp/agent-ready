@@ -49,9 +49,8 @@ describe("website scan", () => {
 
   it("requires explicit consent and keeps local reviews out of the scan", async () => {
     const { get, calls, doc, submit } = await setup([new Response(done({ analysis: "rules" })), new Response(done())]);
-    expect(get("scope-page").checked).toBe(true);
-    expect(get("site-options").hidden).toBe(true);
-    get("scope-site").click();
+    expect(get("scan-scope")).toBeNull();
+    expect(get("site-options").hidden).toBe(false);
     expect(get("site-nexus").checked).toBe(false);
     get("code-source").value = "private code";
     submit();
@@ -88,7 +87,6 @@ describe("website scan", () => {
     const stream = new ReadableStream<Uint8Array>({ start(controller) { send = controller; } });
     const { get, calls, submit } = await setup([new Response(stream)]);
     get("url").value = shop + "products/new";
-    get("scope-site").click();
     submit();
     const progress = event({ type: "progress", checked: 1, total: 2 });
     send!.enqueue(encoder.encode(progress.slice(0, 7)));
@@ -104,7 +102,7 @@ describe("website scan", () => {
     get("site-pages").querySelector("button").click();
     await vi.waitFor(() => expect(get("report").hidden).toBe(false));
     expect(calls[1]?.path).toBe("/api/scan?url=" + encodeURIComponent(shop) + "&refresh=1");
-    expect(get("scope-page").checked).toBe(true);
+    expect(get("scan-scope")).toBeNull();
     expect(get("site-report").hidden).toBe(false);
     expect(get("back-to-site").hidden).toBe(false);
   });
@@ -114,7 +112,6 @@ describe("website scan", () => {
       ...report.pages[0], url: i ? shop + "products/" + i : shop, title: "Product " + i,
     }));
     const { get, doc, calls, submit } = await setup([new Response(done({ pages, analysis: "rules" }))]);
-    get("scope-site").click();
     submit();
     await vi.waitFor(() => expect(get("site-report").hidden).toBe(false));
     expect(get("site-pages").querySelectorAll("details")).toHaveLength(20);
@@ -136,7 +133,6 @@ describe("website scan", () => {
       new Response(""),
       Response.json({ error: "Wait before retrying." }, { status: 429 }),
     ]);
-    get("scope-site").click();
     submit();
     await vi.waitFor(() => expect(get("site-report").hidden).toBe(false));
     for (const hint of ["Site unavailable.", "ended early", "Wait before retrying."]) {
@@ -152,7 +148,6 @@ describe("website scan", () => {
 
   it("allows cancellation and ignores a late report", async () => {
     const { get, calls, submit } = await setup([new Response(done())]);
-    get("scope-site").click();
     submit();
     get("site-cancel").click();
     expect(calls[0]?.options.signal?.aborted).toBe(true);

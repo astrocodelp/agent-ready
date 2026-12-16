@@ -350,6 +350,10 @@ describe("hosted scan and handoff", () => {
     vi.stubGlobal("location", window.location);
     vi.stubGlobal("fetch", async (path: string, options: RequestInit) => {
       if (path === "/api/status") return Response.json({ nexus: true, artifacts: ARTIFACTS });
+      if (path === "/api/site-scan") return new Response(JSON.stringify({ type: "result", report: {
+        checkedAt: new Date().toISOString(), pages: [{ url: report.scan.url, status: "checked", offers: 0, evidence: [] }],
+        findings: [], more: 0, analysis: "rules",
+      } }) + "\n");
       if (path.startsWith("/api/scan?")) return Response.json({ ...report, scan: { ...report.scan, ...overrides } });
       if (path !== "/api/generate") throw new Error("Unexpected request");
       selections.push(JSON.parse(String(options.body)));
@@ -359,6 +363,8 @@ describe("hosted scan and handoff", () => {
     const find = (selector: string) => window.document.querySelector(selector);
     find("#url").value = report.scan.url;
     find("#scan-form").requestSubmit();
+    await vi.waitFor(() => expect(find("#site-pages button")).toBeTruthy());
+    find("#site-pages button").click();
     await vi.waitFor(() => expect(find("#report").hidden).toBe(false));
     return { find, selections };
   }

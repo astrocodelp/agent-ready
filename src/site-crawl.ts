@@ -27,7 +27,7 @@ interface CrawlOptions {
   fetcher?: Fetcher;
 }
 
-const PAGE_LIMIT = 20;
+export const PAGE_LIMIT = 20;
 const READ_LIMIT = 32;
 const MAX_HTML = 1536 * 1024;
 const MAX_METADATA = 512 * 1024;
@@ -100,7 +100,11 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
       // can set one anyway. Read it only on an explicit public declaration,
       // without caching the report or weakening page/A2A checks.
       if (file.privateResponse && !absent) {
-        if (kind !== "html" || !file.publicBody) throw new Skip("The response was private or set a cookie.");
+        // Cache directives govern reuse. A plain robots file can still
+        // restrict this anonymous request, even when it cannot be stored.
+        const policyOnly = kind === "robots" && file.status === 200 && /^text\/plain(?:\s*;|$)/i.test(file.contentType);
+        if (!policyOnly && !(kind === "html" && file.publicBody))
+          throw new Skip("The response was private or set a cookie.");
         result.cacheSeconds = 0;
       }
       if (kind === "html" && file.noindex) throw new Skip("The publisher marked this page noindex.");
@@ -154,7 +158,8 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
       const { file } = await read(new URL("/robots.txt", home), "robots", true);
       if (file.status === 404 || file.status === 410) return robotPolicy("", home);
       if (file.status !== 200 || file.body.includes("\uFFFD")) throw Error();
-      return robotPolicy(file.body, home);
+      const rules = robotPolicy(file.body, home);
+      return file.privateResponse ? { ...rules, maps: [] } : rules;
     } catch {
       throw new Skip(expired() ? timeoutReason : "Could not verify the site’s robots.txt permissions.");
     }

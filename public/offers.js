@@ -34,7 +34,7 @@ export function mountExample() {
       const offer = commerce.offers.find(o => o.id === "tune-up");
       const price = offer?.price ? offer.currency + " " + offer.price + ". " : "";
       if (result.decision === "review" && new URL(result.offer.url).hash === "#tune-up") {
-        status.textContent = price + "Within budget. Review the terms before you approve.";
+        status.textContent = price + "That fits your budget. You can review the booking.";
         link.hidden = false;
       } else status.textContent = price + result.reason;
     } catch {
@@ -86,7 +86,7 @@ export function offerHtml(page, values) {
   ].join("\n");
 }
 
-export function mountOffers(download) {
+export function mountOffers(download, retestPage) {
   const form = $("offer-form"), fields = form.elements;
   const compare = $("compare"), status = $("comparison"), changes = $("changes");
   let page, approved;
@@ -182,8 +182,7 @@ export function mountOffers(download) {
     changes.replaceChildren();
   });
   $("retest").addEventListener("click", () => {
-    $("url").value = page.url;
-    $("scan-form").requestSubmit();
+    retestPage(page.url);
   });
   return scan => {
     $("commerce").hidden = !("commerce" in scan);

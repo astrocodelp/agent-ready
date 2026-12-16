@@ -4,7 +4,7 @@
 
 ## What the merchant sees
 
-Choose **Up to 20 pages**, then enter one permitted public HTTPS URL. Agent Ready looks first for products and services and returns up to three priority fixes followed by the remaining findings. Expand an issue for affected URLs, example evidence and retest steps. The report lists each page and explains any skips. Additional links are candidates. They do not establish the size of the catalog.
+Enter one permitted public HTTPS URL. Agent Ready looks first for products and services and returns up to three priority fixes followed by the remaining findings. Expand an issue for affected URLs, example evidence and retest steps. The report lists each page and explains any skips. Additional links are candidates. They do not establish the size of the catalog.
 
 Choose **Let Nexus prioritize fixes** to request a second opinion on which problems matter most. This option starts unchecked. Only issue types, priority levels and page counts go to Fireworks. The website check works without it. A downloadable JSON report records the check time and whether the report or ranking came from cache.
 

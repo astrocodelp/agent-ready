@@ -2,11 +2,11 @@
 
 Make your company easy for AI agents to find and your services easy to buy. Agent Ready compares the offer a customer sees with the one a buyer’s agent reads. It checks the seller, scope, price, currency, terms and next step. A business can fix the page and replay the same buyer requests before each release.
 
-[Check a public page](https://agent-ready-phi-one.vercel.app/#scanner) · [Review code locally](https://agent-ready-phi-one.vercel.app/#code-review) · [Watch the buyer and seller walkthrough](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view)
+[Check a website](https://agent-ready-phi-one.vercel.app/#scanner) · [Review code locally](https://agent-ready-phi-one.vercel.app/#code-review) · [Watch the buyer and seller walkthrough](https://drive.google.com/file/d/1Ay6y8eFSLhYo2pYf5ROhEn9N2Mm2PFN1/view)
 
 ## Check up to 20 pages free
 
-Choose **Up to 20 pages**, enter a public website you can review and select **Check site**. Agent Ready looks first for the homepage and product, pricing and service pages. It groups issues across pages and lists evidence, skipped URLs and retest steps. Download the JSON report or choose **Retest this page** for a fresh single-page check.
+Enter a public website you can review and select **Check site**. Agent Ready looks first for the homepage and product, pricing and service pages. It groups issues across pages and lists evidence, skipped URLs and retest steps. Download the JSON report or choose **Retest this page** for a fresh single-page check.
 
 The sample stays fixed for 24 hours. Optional Nexus reviewers rank fixes using only issue codes, severity and page counts. The scan works without this option. [Read about caching, limits and model costs](docs/site-scan-plan.md).
 

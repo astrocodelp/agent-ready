@@ -93,10 +93,12 @@ function showReport(url, report, retest) {
   // An ordinary www redirect or a trailing slash can change the recorded URL.
   const normalized = value => value.replace(/^https:\/\/www\./, "https://").replace(/\/$/, "");
   $("site-missing").hidden = !pages.length || pages.some(page => normalized(page.url) === normalized(url));
-  $("site-review-link").hidden = !more;
+  $("site-review-link").hidden = !checked || !more;
+  $("review-title").closest("section").hidden = !checked || !more;
+  $("fixes-title").textContent = checked ? "What to fix first" : "Why the check stopped";
   const fixes = $("site-findings");
   fixes.replaceChildren();
-  if (!checked) add(fixes, "p", "We couldn’t verify any pages. Review the reasons in the page list, then try a public page.");
+  if (!checked) add(fixes, "p", pages[0]?.reason || "We couldn’t read any public pages. Check the address and try again.");
   else if (!findings.length) add(fixes, "p", "No issues surfaced in the checked pages. Confirm the final prices and destinations before sending buyers there.");
   for (const finding of findings.slice(0, 3)) showFinding(fixes, finding);
   if (findings.length > 3) {
@@ -114,34 +116,21 @@ function showReport(url, report, retest) {
 }
 
 export function mountSiteScan(download, retest) {
-  const scope = $("scan-scope"), nexus = $("site-nexus"), status = $("scan-status");
+  const nexus = $("site-nexus"), status = $("scan-status");
   const button = $("scan-button"), meter = $("site-meter");
   let report, controller;
-  function setBusy(busy) {
-    const site = $("scope-site").checked;
-    scope.disabled = busy;
-    nexus.disabled = busy || !site;
-    button.textContent = busy ? "Checking…" : site ? "Check site" : "Check page";
+  function setBusy(busy, scanningSite = false) {
+    nexus.disabled = busy;
+    button.textContent = busy ? "Checking…" : "Check site";
     for (const action of $("site-pages").querySelectorAll("button")) action.disabled = busy;
-    $("site-progress").hidden = !site || !busy;
+    $("site-progress").hidden = !busy || !scanningSite;
     if (!busy) nexus.checked = false;
   }
-  function changeScope() {
-    $("site-options").hidden = !$("scope-site").checked;
-    setBusy(false);
-  }
-  function selectPage() {
-    $("scope-page").checked = true;
-    changeScope();
-  }
-  scope.addEventListener("change", changeScope);
-  selectPage();
   $("site-cancel").addEventListener("click", () => controller?.abort());
   $("site-download").addEventListener("click", () => {
     if (report) download("agent-ready-site.json", JSON.stringify(report, null, 2), "application/json");
   });
   return {
-    selectPage,
     setBusy,
     clear() {
       report = null;
@@ -163,14 +152,11 @@ export function mountSiteScan(download, retest) {
         });
         signal.throwIfAborted();
         status.textContent = "";
-        showReport(url, report, page => {
-          selectPage();
-          retest(page);
-        });
+        showReport(url, report, retest);
       } catch (error) {
         if (signal.aborted) {
           if (controller.signal.aborted) throw controller.signal.reason;
-          throw Error("This site took too long to check. Try one page instead.");
+          throw Error("This site took too long to check. Please try again.");
         }
         if (error instanceof SyntaxError || error instanceof TypeError) {
           throw Error("The report didn’t arrive. Check your connection and try again.");
