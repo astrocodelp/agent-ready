@@ -44,12 +44,14 @@ describe("workshop page", () => {
     await open("", fetchMock);
     expect($("found").hidden).toBe(true);
     (document.querySelector('[data-example="gift"]') as HTMLElement).click();
-    expect(document.getElementById("found-title")!.textContent).toBe("Found 4 offers on palm-dune.example");
+    expect(document.getElementById("found-title")!.textContent).toBe("Found 5 offers on palm-dune.example");
     expect($("example-note").hidden).toBe(false);
     expect($("warning").textContent).toContain("Agents may miss 2 of these: no structured data");
-    expect(document.querySelectorAll("#offers .badge.ok")).toHaveLength(2);
-    expect(texts("returned")).toHaveLength(2);
+    expect(document.querySelectorAll("#offers .badge.ok")).toHaveLength(3);
+    expect(texts("returned")).toHaveLength(3);
+    expect(texts("returned").join("|")).toContain("Text only \u2014 price may be misread");
     expect(texts("missed")).toHaveLength(1);
+    expect(texts("missed")[0]).toContain("Corporate gift box");
     (document.querySelector('[data-example="bike"]') as HTMLElement).click();
     expect(document.getElementById("found-title")!.textContent).toBe("Found 3 offers on fix-bay.example");
     expect(fetchMock).not.toHaveBeenCalled();
@@ -117,11 +119,35 @@ describe("workshop page", () => {
     $("query").value = "gift boxes";
     submit("searchForm");
     expect(texts("returned").join("|")).toMatch(/Medjool gift box.*structured data.*Khalas/);
-    expect(texts("missed")[0]).toContain("Saffron date hamper");
-    expect(texts("missed")[0]).toContain("only appears in the page text");
+    expect(texts("returned").find((t) => t!.includes("Saffron date hamper"))).toContain("Text only");
+    expect(texts("missed")).toHaveLength(1);
+    expect(texts("missed")[0]).toContain("Corporate gift box");
+    expect(texts("missed")[0]).toContain("no price");
+    expect(document.getElementById("nothing")!.textContent).toContain("1 other offer didn't match");
     $("query").value = "pistachio tart";
     submit("searchForm");
     expect(document.getElementById("nothing")!.textContent).toContain("Nothing on this page matches");
+  });
+
+  it("collapses a long offers list after 8 rows", async () => {
+    const offers = Array.from({ length: 11 }, (_, i) => ({ name: `Item ${i + 1}`, description: "", price: "5", currency: "USD", url: null, source: "json-ld" }));
+    await open("", reply({ url: "https://big.example/", origin: "https://big.example", title: "Big", offers, signals: { jsonLd: true } }));
+    $("url").value = "big.example";
+    submit("lookup");
+    await vi.waitFor(() => expect($("found").hidden).toBe(false));
+    const rows = () => [...document.querySelectorAll<HTMLElement>("#offers > li")];
+    expect(rows().filter((li) => !li.hidden)).toHaveLength(8);
+    expect(rows().slice(8).every((li) => li.hasAttribute("hidden"))).toBe(true);
+    expect(rows().slice(0, 8).some((li) => li.hasAttribute("hidden"))).toBe(false);
+    expect(readFileSync(new URL("../public/workshop/workshop.css", import.meta.url), "utf8")).toContain("[hidden]{display:none!important}");
+    expect($("more-offers").hidden).toBe(false);
+    expect($("more-offers").textContent).toBe("Show all 11 offers");
+    $("more-offers").click();
+    expect(rows().filter((li) => !li.hidden)).toHaveLength(11);
+    expect(rows().some((li) => li.hasAttribute("hidden"))).toBe(false);
+    expect($("more-offers").hidden).toBe(true);
+    (document.querySelector('[data-example="bike"]') as HTMLElement).click();
+    expect($("more-offers").hidden).toBe(true);
   });
 
   it("renders the kit with textContent so page text cannot inject markup", async () => {
@@ -167,7 +193,17 @@ describe("core", () => {
     ];
     expect(searchOffers("wheel repairs", offers).returned.map((r) => r.offer.name)).toEqual(["Wheel repair"]);
     expect(searchOffers("repairing wheels please", offers).returned).toHaveLength(1);
-    expect(searchOffers("gift box", offers).returned[0]!.reason).toContain("no price");
+    const noPrice = searchOffers("gift box", offers);
+    expect(noPrice.returned).toHaveLength(0);
+    expect(noPrice.missed[0]!.reason).toContain("no price");
+    const mixed = searchOffers("mug", [
+      { name: "Text mug", description: "", price: "9", currency: "USD", url: null, source: "page-text" },
+      { name: "Script mug", description: "", price: "9", currency: "USD", url: null, source: "json-ld", scripted: true },
+      { name: "Bowl", description: "", price: "9", currency: "USD", url: null, source: "json-ld" },
+    ]);
+    expect(mixed.returned.map((r) => [r.offer.name, r.note])).toEqual([["Text mug", "Text only \u2014 price may be misread"]]);
+    expect(mixed.missed.map((r) => r.offer.name)).toEqual(["Script mug"]);
+    expect(mixed.others).toBe(1);
     expect(searchOffers("the", offers).empty).toBe(true);
     expect(Object.keys(examples)).toEqual(["gift", "bike"]);
   });

@@ -72,6 +72,24 @@ describe("report data", () => {
     expect(fixes.map(f => f.title)).toEqual(["High one", "Odd", "Low one"]);
     expect(fixes[1].snippet).toBeNull();
   });
+  it("maps discovery findings to the Discover pillar", () => {
+    const finding = { id: "llms-txt", category: "discovery", severity: "low", title: "No llms.txt for AI agents", fix: "Add it.", retest: "r", urls: [shop], evidence: [] };
+    const pillars = pillarsOf({ pages: report.pages, findings: [finding] });
+    expect(pillars.map(p => [p.key, p.verdict])).toEqual([["discover", "partial"], ["list", "pass"], ["buy", "pass"]]);
+    expect(pillars[0].summary).toContain("No llms.txt");
+  });
+  it("merges AI fixes with findings that write the same file", () => {
+    const ai = [
+      { title: "Show buyers your price", why: "Agents read JSON-LD.", pages: [shop], severity: "high", snippet: { ...snippet } },
+      { title: "Explain your returns", why: "Buyers ask.", pages: [shop], severity: "low" },
+    ];
+    const fixes = fixesOf({ ...report, aiFixes: ai });
+    expect(fixes.map(f => f.title)).toEqual(["Show buyers your price", "Explain your returns", "Low one"]);
+    expect(fixes[0].why).toBe("Agents read JSON-LD.");
+    expect(fixes[0].pages).toEqual([shop, shop + "x"]);
+    expect(fixes[0].snippet?.file).toBe("product.html");
+    expect(fixes.map(f => f.title)).not.toContain("High one");
+  });
   it("cuts the email body and says where the full code is", () => {
     const big = { ...report.findings[1], snippet: { ...snippet, code: "x".repeat(5000) } };
     const mail = buildMail("shop.example", fixesOf({ findings: [big] }), "dev@example.com");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FetchResult, Fetcher } from "./fetcher.js";
-import { normalizeAmount, readPublicPage } from "./page-read.js";
+import { normalizeAmount, readPublicPage, usableDescription } from "./page-read.js";
 
 const ok = (body: string, extra: Partial<FetchResult> = {}): FetchResult => ({
   status: 200, contentType: "text/html; charset=utf-8", body, privateResponse: false, ...extra,
@@ -59,6 +59,19 @@ describe("readPublicPage", () => {
       ["Olive oil", "12", "EUR", "page-text"],
     ]);
     expect(page.offers[0]).toMatchObject({ url: "https://shop.example/p/1", description: "12 premium dates." });
+  });
+
+  it("drops rating and variant noise as a description", async () => {
+    const html = `<html><body><main>
+      <div class="card"><h3>Wool Runner</h3><p>3.9 regular Black</p><span>$98</span></div>
+      <div class="card"><h3>Tree Dasher</h3><p>4.4 oversized fit Black</p><span>$135</span></div>
+      <div class="card"><h3>Slipper</h3><p>Soft</p><span>$60</span></div>
+      </main></body></html>`;
+    const page = await readPublicPage("https://shop.example/", fake({ "https://shop.example/": ok(html) }));
+    if ("error" in page) throw new Error(page.error);
+    expect(page.offers.map((o) => o.description)).toEqual(["", "", ""]);
+    expect(usableDescription("Merino wool, machine washable")).toBe("Merino wool, machine washable");
+    expect(usableDescription("4 stars")).toBe("");
   });
 
   it("rejects redirects to another site and follows same-site ones", async () => {

@@ -15,6 +15,7 @@ export const examples = {
         { name: "Medjool gift box", description: "12 dates in a reusable tin.", price: "65", currency: "AED", url: "https://palm-dune.example/boxes/medjool", source: "json-ld" },
         { name: "Khalas gift box", description: "24 dates in a wooden case.", price: "90", currency: "AED", url: "https://palm-dune.example/boxes/khalas", source: "json-ld" },
         { name: "Saffron date hamper", description: "Dates, saffron and pistachio date gift boxes for hotels.", price: "180", currency: "AED", url: "https://palm-dune.example/hampers/saffron", source: "page-text" },
+        { name: "Corporate gift box", description: "Custom date gift boxes for teams. Price on request.", price: null, currency: null, url: "https://palm-dune.example/corporate", source: "json-ld" },
         { name: "Date syrup", description: "Cold-pressed syrup, 250 ml.", price: "28", currency: "AED", url: null, source: "page-text" },
       ],
       signals: { jsonLd: true, llmsTxt: false, sitemap: true },
@@ -65,9 +66,14 @@ export function stem(word) {
 export const tokens = (text) =>
   (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((t) => !STOP.has(t) && !/^\d+$/.test(t)).map(stem);
 
+export const TEXT_ONLY_NOTE = "Text only \u2014 price may be misread";
+
 /**
- * Split offers into what an agent reading structured data would return and what it would miss.
+ * Split offers into what an agent would return and what it would miss.
  * Every meaningful word must appear in the offer's name or description (word forms are folded).
+ * Matching offers are missed when they have no price or their links and prices sit behind scripts
+ * (offer.scripted). Offers read only from page text are returned, with a note that the price may be misread.
+ * Offers that don't match the query are only counted in `others`.
  */
 export function searchOffers(query, offers) {
   const wanted = tokens(query);
@@ -79,12 +85,14 @@ export function searchOffers(query, offers) {
     const have = tokens(`${offer.name} ${offer.description ?? ""}`);
     const hit = wanted.every((w) => have.some((h) => h === w || (w.length >= 4 && (h.startsWith(w) || w.startsWith(h)) && h.length >= 4)));
     if (!hit) { others++; continue; }
-    if (!isStructured(offer)) {
-      missed.push({ offer, reason: "It only appears in the page text. With no structured data, many agents skip it." });
+    if (offer.scripted) {
+      missed.push({ offer, reason: "Its link or price only appears after scripts run. An agent that doesn't run scripts won't see it." });
     } else if (!offer.price) {
-      returned.push({ offer, reason: "Found in structured data, but with no price an agent can't quote one." });
-    } else {
+      missed.push({ offer, reason: "It has no price, so an agent can't quote one." });
+    } else if (isStructured(offer)) {
       returned.push({ offer, reason: `Found in structured data with a price (${priceLabel(offer)}).` });
+    } else {
+      returned.push({ offer, reason: `Found in the page text with a price (${priceLabel(offer)}).`, note: TEXT_ONLY_NOTE });
     }
   }
   return { returned, missed, others, empty: false };

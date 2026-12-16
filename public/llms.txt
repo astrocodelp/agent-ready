@@ -2,7 +2,7 @@
 
 > Free check of whether AI agents can discover a business, list its products and prices, and complete a purchase.
 
-- [Free website check](/): enter a public website. We read the homepage and up to 20 more pages from its sitemap, then an AI model reviews them.
+- [Free website check](/): enter a public website. We read up to 20 pages, starting with that page and its sitemap, then an AI model reviews them.
 - POST /api/site-scan with JSON {"url": "https://example.com"}. Send Accept: application/x-ndjson to stream progress lines, then the report.
 - The report has three results (Discover, List, Buy) and a list of fixes, each with the code to paste.
 - [Workshop](/workshop/): build and test a product lookup in your browser.

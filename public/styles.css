@@ -8,6 +8,7 @@
   --green: oklch(.4615 .0967 165.3);
   --tint: oklch(.956 .018 152);
   --warn: oklch(.44 .11 40);
+  --amber: oklch(.5 .12 78);
   --fail: oklch(.5 .2 27);
   --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --ease: cubic-bezier(.23, 1, .32, 1);
@@ -187,11 +188,11 @@ progress::-moz-progress-bar { background: var(--green); border-radius: 2px; }
 
 .pillars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 3vw, 40px); margin-block-end: 48px; }
 .pillar { padding-block-start: 16px; border-block-start: 2px solid var(--green); }
-.pillar.partial { border-color: var(--warn); }
+.pillar.partial { border-color: oklch(.72 .15 80); }
 .pillar.fail { border-color: var(--fail); }
 .pillar h3 { display: inline; font-size: 1.375rem; }
 .verdict { display: inline-block; margin-inline-start: 10px; font: 600 .75rem/1.6 var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--green); vertical-align: .2em; }
-.pillar.partial .verdict { color: var(--warn); }
+.pillar.partial .verdict { color: var(--amber); }
 .pillar.fail .verdict { color: var(--fail); }
 .pillar p { margin-block-start: 8px; font-size: .9375rem; }
 
@@ -232,7 +233,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 .code-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 16px; border-block-end: 1px solid oklch(1 0 0 / .1); }
 .code-file { font: 600 .8125rem/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .code-lang { margin-inline-end: auto; padding-inline-start: 10px; font: .75rem/1.4 var(--mono); color: oklch(.75 .02 165); text-transform: uppercase; letter-spacing: .05em; flex-shrink: 0; }
-.code-bar .quiet { color: oklch(.93 .01 160); min-height: 40px; }
+.code-bar .quiet { color: oklch(.93 .01 160); min-height: 40px; white-space: nowrap; flex-shrink: 0; }
 .code-bar .copy { min-width: 5.75rem; }
 .code-bar .quiet:enabled:hover { background-color: oklch(1 0 0 / .1); }
 .code-bar :focus-visible, .code pre:focus-visible { outline-color: white; }

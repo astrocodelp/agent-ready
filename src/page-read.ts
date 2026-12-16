@@ -69,6 +69,16 @@ function currencyCode(raw: string): string | null {
 }
 
 /** "12,00" -> "12", "1.299,50" -> "1299.50", "1,299" -> "1299". */
+/**
+ * Text scraped from a product card often starts with a review rating and
+ * variant labels ("3.9 regular Black"). That is noise, not a description.
+ */
+export function usableDescription(text: string): string {
+  const value = text.trim();
+  if (value.length < 12 || /^[0-5](?:\.\d)?(?:\s|$)/u.test(value)) return "";
+  return value;
+}
+
 export function normalizeAmount(raw: string): string | null {
   let text = raw.trim().replace(/\s/gu, "");
   if (!/^\d[\d.,]*$/u.test(text)) return null;
@@ -348,7 +358,7 @@ function pageTextOffers(tree: HastNode, base: URL): PageOffer[] {
     const tidy = description.replace(/^[\s\-–—|/:,.]+|[\s\-–—|/:,]+$/gu, "");
     found.push({
       name: chosen.name,
-      description: tidy === chosen.name ? "" : tidy,
+      description: tidy === chosen.name ? "" : usableDescription(tidy),
       price: money.price,
       currency: money.currency,
       url: firstLink(chosen.block, chosen.node),

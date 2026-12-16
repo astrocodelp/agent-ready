@@ -1,52 +1,59 @@
-# A free check of up to 20 public pages
+# Site scan: how it works
 
-[Try the site scan](https://agent-ready-phi-one.vercel.app/#scanner) · [Business plan](../submission/Business-plan.md) · [Pricing model](../submission/Scan-economics.xlsx)
+The home page checks whether AI agents can **discover** a site, **list** its products or services with prices, and **buy** from it. The workshop at `/workshop/` is a separate single-page tool.
 
-## What the merchant sees
+## What the visitor sees
 
-Enter one permitted public HTTPS URL. Agent Ready looks first for products and services and returns up to three priority fixes followed by the remaining findings. Expand an issue for affected URLs, example evidence and retest steps. The report lists each page and explains any skips. Additional links are candidates. They do not establish the size of the catalog.
+Enter one public HTTPS URL. The report shows three verdicts (Discover, List, Buy), the checked pages and a list of fixes ordered by severity. Each fix has a plain explanation, the affected pages and, where possible, a code snippet with the file name and where to paste it. The visitor can copy a snippet, download it, **Download all fixes** as a ZIP, or open an email to a developer. The ZIP holds `report.bundle` plus a `README.md` that lists every fix. The email carries the first 1,800 characters of the code and says where the full code is.
 
-Choose **Let Nexus prioritize fixes** to request a second opinion on which problems matter most. This option starts unchecked. Only issue types, priority levels and page counts go to Fireworks. The website check works without it. A downloadable JSON report records the check time and whether the report or ranking came from cache.
-
-[Request a quote](https://agent-ready-phi-one.vercel.app/request/) for a US$149 review of 21–100 total public pages on one site. An engineer recommends up to three fixes and retests up to 20 pages once within 14 days. Larger reviews require an individual quote. A forward deployed engineer can implement and maintain changes at any site size. No scan creates an order or charge. [Service terms](https://agent-ready-phi-one.vercel.app/service-terms/)
+When the model and the rules both report on the same file, one card shows the model's title and explanation with the rule finding's affected pages. Findings in the `discovery` category (`llms-txt`, `sitemap`, `robots-ai`) count toward Discover.
 
 ## Choosing pages
 
-The [crawler](../src/site-crawl.ts) counts the starting page and homepage within the 20 attempts. On a new sample it reads the applicable robots rules, public links and a bounded sitemap. [Discovery](../src/site-discovery.ts) prioritizes product and service details, pricing, categories and other commercial landing pages. It takes turns across categories, strips tracking parameters, rejects arbitrary query strings and avoids repeated paths.
+The [crawler](../src/site-crawl.ts) reads the entered page and the homepage, then fills the sample from the sitemap and links on the pages it has read, up to 20 pages in total (`PAGE_LIMIT`). [Discovery](../src/site-discovery.ts) ranks product, service, pricing and category pages ahead of other pages, takes turns across categories, strips tracking parameters and avoids repeated paths.
 
-- One site per job. Check permissions on redirects. A single initial change between the bare domain and its www alias requires the new host’s robots rules. Keep independent sites separate in cache.
-- Public HTTPS reads only. Skip restricted, private, transactional and noindex pages. Never send or retain cookies, execute scripts, submit a form or place an order. If an anonymous response sets a cookie, accept HTML only when explicitly public and independent of credentials. Never cache that report.
-- Up to 500 discovery candidates, three simultaneous fetches and 32 requests including redirects and metadata. Allow 1.5 MiB for an HTML page, 512 KiB per metadata file and 12 MiB across the job. Stop collection after 25 seconds. The overall target is 40 seconds inside a [60-second function](../vercel.json). Show partial results when possible.
-- [Evidence checks](../src/site-evidence.ts) compare visible facts and JSON-LD. They distinguish an observed conflict from a fact they cannot verify. Page scripts, real-time availability and purchase outcomes must be tested separately.
+- One site per job. Redirects must stay on the same site (a single `www` change is allowed) and follow that host's robots rules.
+- Public HTTPS reads only. Skip restricted, private, transactional and noindex pages. Never send cookies, run scripts, submit forms or place an order.
+- Up to 500 discovery candidates, three simultaneous fetches and bounded bytes per page, per metadata file and per job. Collection stops after 25 seconds, inside a 60-second function. Partial results are shown when possible.
+- Pages that were not read are counted as "more links not checked". They do not establish the size of the catalog.
 
-## Working with Nexus
+## Analysis
 
-The existing Agent Ready service coordinates three optional [review roles](../src/site-nexus.ts). A catalog reviewer and a buyer journey reviewer independently rank relevant issues in parallel. Each skips an empty issue list. The editor selects up to three priorities from their choices. The server validates every selection and gives high-severity conflicts precedence. Models can return only references to observed issues. Source values, fixes and retest instructions come from checked rules.
+1. [Rule checks](../src/site-evidence.ts) compare visible facts with JSON-LD, check for buying links, terms and availability, and read `llms.txt`, the sitemap and AI crawler rules. Each finding has a category (`catalog`, `journey` or `discovery`), severity, evidence, a fix and a retest step. They separate an observed conflict from a fact that could not be verified.
+2. When `NEXUS_API_KEY` is configured, [Nexus](../src/site-nexus.ts) judges Discover, List and Buy by default, using one call with a bounded prompt built from page summaries, findings and site signals. It returns verdicts with short summaries and fix titles and explanations (`aiFixes`). Send `"nexus": false` to skip it. The server validates the reply, and the report is `analysis: "nexus"`.
+3. Without a key, or if the model is over budget, times out, returns an invalid reply or the daily limit is reached, the report uses rule-based verdicts and findings (`analysis: "rules"`). Rules always run, so a model outage never removes verified findings.
+4. [Snippets](../src/site-snippets.ts) are generated from the pages read: organization, product and booking JSON-LD, `llms.txt`, `sitemap.xml` and `robots.txt`. Findings and AI fixes get a snippet where one applies, and `bundle` collects each distinct file once.
 
-There are no model tools, automatic retries or follow-up calls. Missing credentials, unavailable quota, a timeout, invalid selections or missing usage produce the rule-based report. Local source files, private code, raw HTML, page titles and URLs never enter ranking prompts. Separate hosted artifact generation has its own explicit action and limits.
+Page text is untrusted. The home page renders everything from the report with `textContent` and the ZIP file names are sanitized.
 
 ## Spending controls
 
-| Variable cost | Reservation per search |
+There is one model call per review. It sends at most 10,240 prompt tokens and allows 800 completion tokens.
+
+| Reservation per review | Microdollars |
 | --- | ---: |
-| Up to three requests, each limited to 512 prompt and 64 completion tokens | US$0.1152 |
-| Retrieval, compute, transfer and cache allowance | US$0.0500 |
-| Contingency | US$0.0300 |
-| **Maximum application reservation** | **US$0.1952** |
+| One model call at the planning tariff (US$5 and US$20 per million input and output tokens) | 67,200 |
+| Retrieval, compute and transfer allowance | 50,000 |
+| Contingency | 30,000 |
+| **Total** (the application rejects any configuration above US$0.20) | **147,200** |
 
-The application rejects model configurations whose reservation would exceed **US$0.20 for the whole search**. It uses integer microdollars. The stress case assumes US$50 per million input tokens and US$200 per million output tokens. Each call reserves 512 × 50 + 64 × 200 = 38,400 microdollars. The [Fireworks API](https://docs.fireworks.ai/api-reference/post-chatcompletions) receives explicit input and output limits. No savings from credits or caching are assumed.
+Before a paid call, one store transaction reserves the amount against the review, the visitor, the domain and the daily service budget (`SITE_NEXUS_DAILY_LIMIT`, at most 150). Timeouts and failures keep the reservation. A provider overrun blocks further calls for 30 days through a shared stop key. Set `SITE_NEXUS_DAILY_LIMIT=0` to suspend model calls. Production logs contain random job IDs, timing, bytes, cache status, model, usage and cost, and no website content. The reservation is an application control, not an invoice cap, so also set a provider spending limit.
 
-These rates are conservative planning limits above the [published serverless prices](https://fireworks.ai/pricing). [Nexus Auto](https://docs.fireworks.ai/nexus/auto) chooses the serving model. The API reports cost after the call. The reservation is an application control, not a contractual invoice cap from Fireworks or [Vercel](https://vercel.com/docs/functions/usage-and-pricing). Keep the key limited to Fireworks routes, reconcile usage with provider billing and review the rates when provider settings change. The workbook models a separate hypothetical token workload and uses US$0.20 for every batch.
+## Store and caching
 
-Before the first paid request, one [Redis transaction](../src/site-store.ts) reserves the full three-call allowance against the search ID, visitor, domain and daily service budget. Timeouts and failures retain the reservation. An overrun blocks further ranking calls for 30 days using the shared stop key. Set `SITE_NEXUS_DAILY_LIMIT=0` to suspend new calls indefinitely. Production logs contain random job IDs, timing, bytes, cache status, model, usage and microdollar cost. They exclude website content.
+Site checks need a shared store ([site-store.ts](../src/site-store.ts)). Production requires `KV_REST_API_URL` and `KV_REST_API_TOKEN` (Upstash Redis) and answers "temporarily unavailable" without them. Local development and previews use an in-memory store.
 
-## Shared caching and retesting
+- The page sample for an origin is kept for 24 hours. An alternate start page does not widen it.
+- A shared lock allows one crawl per site at a time. Complete reports are cached for up to ten minutes, honoring shorter origin cache rules. The analysis mode is part of the cache key. Private or incomplete reports are never reused.
+- A verified model review is reused for six hours when the evidence, links and prompt version match.
+- Visitor limits: 12 site checks per 10 minutes, five model reviews per hour, four reviews per hour per domain.
 
-- The [site scanner](../src/site-scan.ts) keeps a public sample per origin for 24 hours. An alternate start page does not expand the sample. Unlisted input URLs and their private links stay outside other visitors’ results. Temporary failures can be retried within the selection.
-- A shared lock limits concurrent jobs for a site. Complete eligible reports last up to ten minutes, honoring shorter origin cache rules. Model consent, sample, origin and version are part of the key. Private or incomplete reports are never reused.
-- New HTML is read after report expiry. Only verified rankings can be reused for six hours after the visible and structured evidence, links, prompt version and route configuration match. Script nonces alone do not invalidate an otherwise identical ranking.
-- **Retest this page** bypasses the website cache. A2A discovery, buyer budget matching and rechecks still use fresh single-page observations. A site report never approves a purchase.
+## Workshop page reader
+
+`GET /api/page?url=` ([page-read.ts](../src/page-read.ts)) reads one public page and returns its offers. It uses JSON-LD first, then microdata, then headings and visible prices from the page text (`source: "page-text"`). Text read from cards often includes review ratings and variant labels, so a scraped description that starts with a rating or is shorter than 12 characters is dropped.
+
+The workshop shows the first eight offers and a "Show all N offers" button. A customer search puts an offer under "An agent would return" when it matches the query and has a price. Offers found only in page text are returned with the note "Text only — price may be misread". "An agent would miss" holds matching offers with no price or with links or prices behind scripts. Offers that do not match the query are only counted.
 
 ## Validation
 
-Automated tests cover page limits, product selection, robots, redirects, privacy, timeouts, concurrent scans, quota exhaustion, malformed provider replies and changed evidence. The [API tests](../src/site-scan.test.ts) exercise both JSON and streamed reports. The next business check is to compare merchant ratings of the top fixes with and without Nexus, then measure quote requests, accepted reviews and actual engineering time.
+Automated tests cover page limits, robots, redirects, privacy, timeouts, concurrent scans, quota exhaustion, malformed model replies, changed evidence, snippet generation, the home page and the workshop. Run `npm test`.

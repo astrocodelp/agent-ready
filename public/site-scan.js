@@ -37,25 +37,46 @@ function snippetOf(value) {
   return { file: safePath(value.file) || `fix.${lang === "text" ? "txt" : lang}`, lang, code: value.code, where: text(value.where) };
 }
 
-/** Fixes in order of severity. AI fixes win over rule findings when present. */
+function toFix(item, index) {
+  return {
+    index,
+    title: text(item.title),
+    why: text(item.why) || text(item.fix),
+    pages: strings(item.pages ?? item.urls),
+    severity: Object.hasOwn(SEVERITY, item.severity) ? item.severity : "medium",
+    snippet: snippetOf(item.snippet),
+    retest: text(item.retest),
+  };
+}
+
+/**
+ * Fixes in order of severity: the AI's fixes and the rule findings together. When an AI fix and a
+ * finding write the same file, one card shows the AI title and explanation with the finding's pages.
+ */
 export function fixesOf(report) {
-  const ai = Array.isArray(report?.aiFixes) ? report.aiFixes : [];
-  const source = ai.length ? ai : Array.isArray(report?.findings) ? report.findings : [];
-  return source.filter(item => item && typeof item === "object" && text(item.title))
-    .map((item, index) => ({
-      index,
-      title: text(item.title),
-      why: text(item.why) || text(item.fix),
-      pages: strings(item.pages ?? item.urls),
-      severity: Object.hasOwn(SEVERITY, item.severity) ? item.severity : "medium",
-      snippet: snippetOf(item.snippet),
-      retest: text(item.retest),
-    }))
-    .sort((a, b) => SEVERITY[a.severity] - SEVERITY[b.severity] || a.index - b.index);
+  const usable = list => (Array.isArray(list) ? list : []).filter(item => item && typeof item === "object" && text(item.title));
+  const findings = usable(report?.findings).map(toFix);
+  const taken = new Set();
+  const fixes = usable(report?.aiFixes).map((item, i) => {
+    const fix = toFix(item, i);
+    const match = fix.snippet && findings.find(f => !taken.has(f) && f.snippet?.file === fix.snippet.file);
+    if (!match) return fix;
+    taken.add(match);
+    return {
+      ...fix,
+      pages: match.pages.length ? match.pages : fix.pages,
+      snippet: match.snippet,
+      retest: match.retest || fix.retest,
+    };
+  });
+  const count = fixes.length;
+  fixes.push(...findings.filter(f => !taken.has(f)).map((f, i) => ({ ...f, index: count + i })));
+  return fixes.sort((a, b) => SEVERITY[a.severity] - SEVERITY[b.severity] || a.index - b.index);
 }
 
 function pillarKey(category) {
   const value = String(category ?? "").toLowerCase();
+  if (value === "discovery") return "discover";
   if (/buy|journey|checkout|cart|book|quote|terms|action|purchase|handoff|payment/.test(value)) return "buy";
   if (/discover|crawl|robots|sitemap|llms|index|access|read|find/.test(value)) return "discover";
   return "list";

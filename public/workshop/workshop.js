@@ -45,11 +45,15 @@ function entering(node) {
   return node;
 }
 
+const OFFERS_SHOWN = 8;
+
 function renderOffers(page) {
   const list = $("offers");
+  const more = $("more-offers");
   list.replaceChildren();
-  for (const offer of page.offers) {
+  page.offers.forEach((offer, index) => {
     const li = entering(el("li", "offer"));
+    if (index >= OFFERS_SHOWN) li.hidden = true;
     const main = el("div", "offer-main");
     if (offer.url) {
       const a = el("a", "offer-name", offer.name);
@@ -64,7 +68,11 @@ function renderOffers(page) {
     side.append(el("span", isStructured(offer) ? "badge ok" : "badge warn", sourceLabel(offer)));
     li.append(main, side);
     list.append(li);
-  }
+  });
+  const extra = page.offers.length - OFFERS_SHOWN;
+  more.hidden = extra <= 0;
+  more.textContent = `Show all ${page.offers.length} offers`;
+  more.setAttribute("aria-expanded", "false");
 }
 
 function render(page, { example = false, kind = "Product", query = "" } = {}) {
@@ -113,11 +121,12 @@ function render(page, { example = false, kind = "Product", query = "" } = {}) {
   if (query) runSearch();
 }
 
-function resultItem({ offer, reason }) {
+function resultItem({ offer, reason, note }) {
   const li = entering(el("li", "result"));
   const head = el("div", "result-head");
   head.append(el("span", "result-name", offer.name), el("span", offer.price ? "price" : "price none", priceLabel(offer)));
   li.append(head, el("p", "reason", reason));
+  if (note) li.append(el("p", "text-only", note));
   return li;
 }
 
@@ -203,6 +212,11 @@ function downloadKit() {
   return true;
 }
 
+$("more-offers").addEventListener("click", () => {
+  for (const li of $("offers").querySelectorAll("li[hidden]")) li.hidden = false;
+  $("more-offers").hidden = true;
+  $("found-title").focus();
+});
 $("lookup").addEventListener("submit", (event) => { event.preventDefault(); lookup($("url").value); });
 $("chips").addEventListener("click", (event) => {
   const chip = event.target.closest?.("[data-example]");

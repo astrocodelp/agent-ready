@@ -17,9 +17,14 @@
     <script type="module" src="/workshop/workshop.js"></script>
   </head>
   <body>
-    <header class="top container">
-      <a class="brand" href="/"><img src="/favicon.svg" width="28" height="28" alt="" />Agent Ready</a>
-      <a class="back" href="/">Scan a site</a>
+    <header class="top">
+      <div class="top-in">
+        <a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="" />Agent Ready</a>
+        <nav aria-label="Main">
+          <a href="/">Check my site</a>
+          <a href="/request/">Get help</a>
+        </nav>
+      </div>
     </header>
     <main class="container">
       <noscript><p class="note">Turn on JavaScript to look up your site.</p></noscript>
@@ -54,10 +59,11 @@
 
       <section id="found" class="card" aria-labelledby="found-title" hidden>
         <div class="card-head">
-          <h2 id="found-title"></h2>
+          <h2 id="found-title" tabindex="-1"></h2>
           <p id="example-note" class="tag" hidden>Example, not a real shop</p>
         </div>
         <ul id="offers" class="offers"></ul>
+        <button type="button" id="more-offers" class="ghost more" aria-controls="offers" aria-expanded="false" hidden>Show all offers</button>
         <p id="warning" class="warning" hidden></p>
         <p id="signals" class="muted"></p>
       </section>
