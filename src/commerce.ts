@@ -31,6 +31,12 @@ export interface CommerceDiagnostics {
   hasBuyerLinks?: boolean;
   skipped?: string;
   duplicateIds?: boolean;
+  /** Input: report a noindex page as evidence instead of refusing to read it. */
+  ignoreNoindex?: boolean;
+  noindex?: boolean;
+  capped?: boolean;
+  facts?: PageFacts;
+  catalog?: Array<{ name: string; price: string | null; currency: string | null }>;
   offers: Array<{
     identity: boolean;
     sellerConflict: boolean;
@@ -40,6 +46,15 @@ export interface CommerceDiagnostics {
     terms: boolean;
     availabilityConcern: boolean;
   }>;
+}
+
+export interface PageFacts {
+  description: string;
+  organization: string;
+  h1: string[];
+  h2: string[];
+  types: string[];
+  links: Array<{ kind: "cart" | "checkout" | "booking" | "contact"; label: string; href: string }>;
 }
 
 type Entity = Record<string, unknown>;
@@ -71,7 +86,7 @@ function field(value: unknown, length: number): string {
   return normalize(value);
 }
 
-function readPage(html: string) {
+function readPage(html: string, lenient = false) {
   const tree = unified().use(rehypeParse).parse(html) as HastNode;
   const graph: Entity[] = [];
   const scripts: unknown[] = [];
@@ -79,15 +94,22 @@ function readPage(html: string) {
   const anchorText = new Map<string, string>();
   const blocks: Block[] = [];
   const headings: string[] = [];
+  const h1: string[] = [];
+  const h2: string[] = [];
   const links: Block["links"] = [];
   let title = "";
+  let description = "";
   let base = false;
   let noindex = false;
   let count = 0;
   function walk(node: HastNode, depth: number): string {
-    if (++count > 25_000 || depth > 64) throw Error();
+    if (++count > (lenient ? 500_000 : 25_000) || depth > (lenient ? 512 : 64)) {
+      if (!lenient) throw Error();
+      return "";
+    }
     const tag = node.tagName ?? "";
     const p = node.properties ?? {};
+    if (tag === "meta" && /^description$/i.test(String(p.name)) && !description) description = field(normalize(String(p.content ?? "")).slice(0, 200), 200);
     if (tag === "title" && !title) title = field(node.children?.[0]?.value, 100);
     if (tag === "base" && p.href !== undefined) base = true;
     if (tag === "meta" && /^robots$/i.test(String(p.name)) && /\b(?:noindex|none)\b/i.test(String(p.content))) noindex = true;
@@ -106,6 +128,8 @@ function readPage(html: string) {
     const body = normalize((node.children ?? []).map(child => walk(child, depth + 1)).join(" "));
     if (typeof p.id === "string" && body) anchorText.set(p.id, body);
     if (/^h[1-6]$/.test(tag)) headings.push(body);
+    if (tag === "h1" && h1.length < 3) { const v = field(body.slice(0, 80), 80); if (v) h1.push(v); }
+    if (tag === "h2" && h2.length < 8) { const v = field(body.slice(0, 80), 80); if (v) h2.push(v); }
     if (tag === "a" && p.onClick === undefined && p.download === undefined) links.push({ label: body, href: p.href });
     // Keep a heading with its closest offer container. A surrounding section must
     // never supply a missing price or action from a neighbouring service.
@@ -119,7 +143,10 @@ function readPage(html: string) {
   function collect(value: unknown, depth: number, inherited: boolean) {
     for (const entry of list(value)) {
       if (!object(entry)) continue;
-      if (depth > 12 || graph.length >= 512) throw Error();
+      if (depth > 12 || graph.length >= 512) {
+        if (!lenient) throw Error();
+        return;
+      }
       const context = entry["@context"];
       const valid = context === undefined ? inherited :
         typeof context === "string" ? schema.test(context) : object(context) && schema.test(String(context["@vocab"]));
@@ -131,7 +158,7 @@ function readPage(html: string) {
     }
   }
   for (const script of scripts) collect(script, 0, false);
-  return { graph, visible, blocks, ids, anchorText, base, noindex, title, links, scripts };
+  return { graph, visible, blocks, ids, anchorText, base, noindex, title, links, scripts, description, h1, h2 };
 }
 
 type Page = ReturnType<typeof readPage>;
@@ -195,19 +222,71 @@ function amount(offer: Entity, visible: string, prices: RegExpMatchArray[], audi
   return { price, currency };
 }
 
+const linkKinds: Array<[PageFacts["links"][number]["kind"], RegExp, RegExp]> = [
+  ["checkout", /check[- ]?out/i, /check[-_]?out/i],
+  ["cart", /\b(?:cart|basket|bag)\b/i, /^\/(?:[a-z-]+\/)?(?:cart|basket|bag)\b/i],
+  ["booking", /\b(?:book(?:ing)?|reserve|reservation|appointment|schedule|get a quote|request a quote)\b/i, /\/(?:book(?:ing|ings)?|reserve|appointments?|schedule|quote)\b/i],
+  ["contact", /\bcontact\b/i, /\/contact/i],
+];
+
+function pageFacts(page: Page, base: URL, companies: Entity[]): PageFacts {
+  const types = new Set<string>();
+  for (const node of page.graph) {
+    for (const type of list(node["@type"])) {
+      if (typeof type === "string" && types.size < 10) types.add(field(type.replace(/^https?:\/\/schema\.org\//i, ""), 40));
+    }
+  }
+  types.delete("");
+  const links: PageFacts["links"] = [];
+  for (const link of page.links) {
+    if (typeof link.href !== "string" || links.length >= 4) continue;
+    let url: URL;
+    try { url = new URL(link.href, base); } catch { continue; }
+    if (url.origin !== base.origin) continue;
+    const kind = linkKinds.find(([, label, path]) => label.test(link.label.slice(0, 60)) || path.test(url.pathname))?.[0];
+    if (!kind || links.some(item => item.kind === kind)) continue;
+    links.push({ kind, label: field(link.label.slice(0, 60), 60), href: (url.origin + url.pathname).slice(0, 160) });
+  }
+  return {
+    description: page.description, h1: page.h1, h2: page.h2, types: [...types], links,
+    organization: field(companies[0]?.name, 100),
+  };
+}
+
+function catalogOf(graph: Entity[], resolve: (value: unknown) => Entity | undefined): NonNullable<CommerceDiagnostics["catalog"]> {
+  const out: NonNullable<CommerceDiagnostics["catalog"]> = [];
+  const nodes = graph.filter(node => hasType(node, "Product", "ProductGroup", "Service"));
+  for (const item of nodes.slice(0, 8)) {
+    const name = field(item.name, 80);
+    if (!name) continue;
+    const variant = list(item.hasVariant).map(resolve).find(object);
+    const offer = [...list(item.offers), ...list(variant?.offers)].map(resolve).find(object);
+    const raw = offer?.price ?? offer?.lowPrice;
+    const price = typeof raw === "number" || typeof raw === "string" ? String(raw) : "";
+    const currency = offer?.priceCurrency;
+    out.push({
+      name,
+      price: /^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/.test(price) ? price : null,
+      currency: typeof currency === "string" && currencies.has(currency) ? currency : null,
+    });
+  }
+  return out;
+}
+
 const blocked = (reason: string): CommerceReport => ({ company: null, offers: [], blockers: [reason] });
 export function inspectCommerce(html: string, pageUrl: string, audit?: CommerceDiagnostics): CommerceReport {
   let base: URL;
   let page: Page;
   try {
     base = checkedUrl(pageUrl);
-    if (html.length > (audit ? 1536 * 1024 : 512_000)) throw Error();
-    page = readPage(html);
+    if (html.length > (audit ? 6 * 1024 * 1024 : 512_000)) throw Error();
+    page = readPage(html, !!audit);
   } catch {
     if (audit) audit.skipped = "The page exceeds the parser limits or could not be read.";
     return blocked("Supply a bounded public HTML page at a plain HTTPS address.");
   }
-  if (page.noindex) {
+  if (audit) audit.noindex = page.noindex;
+  if (page.noindex && !audit?.ignoreNoindex) {
     if (audit) audit.skipped = "The page requests no indexing.";
     return blocked("Choose a public, indexable business page.");
   }
@@ -244,9 +323,17 @@ export function inspectCommerce(html: string, pageUrl: string, audit?: CommerceD
   if (!company) blockers.push("Match one visible company name to an Organization or LocalBusiness.");
 
   const items = page.graph.filter(node => hasType(node, "Service", "Product"));
-  if (audit) audit.hasItems = items.length > 0;
+  if (audit) {
+    audit.hasItems = items.length > 0;
+    audit.facts = pageFacts(page, base, companies);
+    audit.catalog = catalogOf(page.graph, resolve);
+  }
   const offers: CommerceOffer[] = [];
   const entries = page.graph.filter(node => hasType(node, "Offer"));
+  if (audit && entries.length > 30) {
+    entries.length = 30;
+    audit.capped = true;
+  }
   if (entries.length > 30) {
     if (audit) audit.skipped = "The page exceeds the limit of 30 structured offers.";
     return blocked("Limit this page to 30 offers or fewer.");

@@ -21,6 +21,7 @@ import {
   suggestedArtifacts,
 } from "./generate.js";
 import { inspectCommerce } from "./commerce.js";
+import { readPublicPage } from "./page-read.js";
 import { publicFetch, type Fetcher } from "./fetcher.js";
 import { stellarFirmLinks } from "./listing.js";
 import { type NexusConfig, nexusFromEnv, streamChat } from "./nexus.js";
@@ -379,6 +380,16 @@ export function createApp(options: AppOptions = {}) {
             result.site.agentCardValid ? (result.site.agentCard?.url ?? null) : null,
           ),
         });
+        return;
+      }
+      if (request.method === "GET" && url.pathname === "/api/page") {
+        response.setHeader("cache-control", "no-store");
+        if (!allowScan(request, response)) return;
+        const abort = new AbortController();
+        response.once("close", () => abort.abort());
+        const page = await readPublicPage(url.searchParams.get("url") ?? "", fetcher, { signal: abort.signal });
+        if ("error" in page) json(response, 422, page);
+        else json(response, 200, page);
         return;
       }
       if (request.method === "POST" && url.pathname === "/api/generate") {

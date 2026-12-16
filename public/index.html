@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Agent Ready · Help AI agents find and buy your services</title>
-    <meta name="description" content="Check up to 20 public pages free. See whether AI agents can find your products and services, read the right price and guide a buyer to checkout." />
+    <title>Agent Ready · Can AI discover you, list you and buy from you?</title>
+    <meta name="description" content="Free website check. We read your homepage and up to 20 more pages, then an AI model checks whether agents can find your business, list your products and prices, and complete a purchase." />
     <link rel="canonical" href="/" />
     <script type="application/ld+json">
       {
@@ -12,16 +12,16 @@
         "@type": "WebApplication",
         "name": "Agent Ready",
         "url": "/",
-        "applicationCategory": "DeveloperApplication",
-        "description": "Check up to 20 public HTTPS pages for offer and buying issues. Review code locally and test read-only lookups in your browser."
+        "applicationCategory": "BusinessApplication",
+        "description": "Free check of up to 21 public pages. See whether AI agents can discover your business, list your products and prices, and complete a purchase."
       }
     </script>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "Service",
-        "name": "Want us to make the changes?",
-        "description": "Our engineers can make your offers easier for agents to find and connect them to your booking or checkout flow.",
+        "name": "Need help fixing this?",
+        "description": "An engineer can make the fixes from your report and connect your booking or checkout flow.",
         "provider": { "@type": "Organization", "name": "Agent Ready" },
         "termsOfService": "/service-terms/",
         "offers": { "@type": "Offer", "identifier": "engineering", "url": "/request/" }
@@ -35,303 +35,127 @@
     <a class="skip" href="#main">Skip to content</a>
     <header class="top">
       <div class="container">
-        <span class="brand">
-          <img src="/favicon.svg" width="35" height="35" alt="" />
+        <a class="brand" href="/">
+          <img src="/favicon.svg" width="32" height="32" alt="" />
           Agent Ready
-        </span>
-        <nav aria-label="Website tools">
-          <a href="/request/">Hire an engineer</a>
-          <a href="/merchant/check.html">Test a price change</a>
+        </a>
+        <nav aria-label="Main">
           <a href="/workshop/">Workshop</a>
+          <a href="/request/">Get help</a>
         </nav>
       </div>
     </header>
     <main class="container" id="main">
       <section class="hero" id="scanner" aria-labelledby="intro">
-        <div>
+        <div class="hero-copy">
           <p class="caption">Free website check</p>
-          <h1 id="intro">Can an AI agent buy from you?</h1>
+          <h1 id="intro">Can AI discover you, list you and buy from you?</h1>
           <p class="lead">
-            See if agents can find your products and services, read the right price and take a buyer to checkout.
+            We read your homepage and up to 20 more pages from your sitemap, then an AI model checks whether agents can find your business, list your products and prices, and complete a purchase.
           </p>
           <form id="scan-form" novalidate>
-            <label for="url">Public website address</label>
-            <div class="row">
+            <label for="url">Your website</label>
+            <div class="field">
               <input id="url" name="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off"
                      spellcheck="false" placeholder="https://your-site.com" maxlength="1024"
-                     aria-describedby="scan-help scan-status" required />
-              <button id="scan-button" type="submit" class="primary">Check site</button>
+                     aria-describedby="scan-status" required />
+              <button id="scan-button" type="submit" class="primary">Check my site</button>
             </div>
-            <p id="scan-help" class="hint">We’ll check up to 20 public pages we find, starting with your homepage, products and services.</p>
-            <div id="site-options">
-              <label class="site-opt-in">
-                <input id="site-nexus" type="checkbox" autocomplete="off" aria-labelledby="nexus-label" aria-describedby="nexus-help" />
-                <span><span id="nexus-label">Use AI to rank the fixes</span><small id="nexus-help">We share only the types of issues, their severity and how many pages they affect.</small></span>
-              </label>
-            </div>
-            <p id="scan-status" class="status" role="status" tabindex="-1"></p>
-            <div id="site-progress" hidden>
-              <progress id="site-meter" aria-labelledby="scan-status"></progress>
-              <button type="button" id="site-cancel">Cancel</button>
+            <div class="scan-state">
+              <p id="scan-status" class="status" role="status" tabindex="-1"></p>
+              <div id="scan-progress-row" class="progress-row idle">
+                <progress id="scan-progress" max="1" value="0" aria-label="Pages checked"></progress>
+                <button type="button" id="scan-cancel" class="quiet">Cancel</button>
+              </div>
             </div>
           </form>
-
-          <details id="code-review">
-            <summary>Review code or a GitHub link <small>Optional</small></summary>
-            <p id="code-help">Check agent tools, structured data or a migration in this browser. Preview a patch and a pull request draft when a fix is available.</p>
-            <form id="code-form" autocomplete="off" novalidate>
-              <fieldset class="source-method" aria-label="Code source">
-                <label><input type="radio" name="method" value="paste" checked />Paste</label>
-                <label><input type="radio" name="method" value="file" />File</label>
-                <label><input type="radio" name="method" value="github" />GitHub</label>
-              </fieldset>
-              <div id="method-paste">
-                <label for="code-source">Paste a snippet</label>
-                <textarea id="code-source" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off"
-                          spellcheck="false" translate="no" aria-describedby="code-help code-limit code-status"
-                          placeholder="Paste a lookup handler or a migration"></textarea>
-              </div>
-              <div id="method-file" hidden>
-                <label for="code-file">Choose one file</label>
-                <input type="file" id="code-file" accept=".html,.htm,.js,.mjs,.jsx,.ts,.tsx,.json,.jsonld,.txt,.py,.java,.go,.rs,.sql,.diff,.patch"
-                       aria-describedby="file-help code-limit code-status" disabled />
-                <p class="hint" id="file-help">HTML, JavaScript, TypeScript, JSON, Python, Java, Go, Rust, SQL, text, diff or patch.</p>
-              </div>
-              <div id="method-github" hidden>
-                <label for="code-github">Public GitHub file or pull request URL</label>
-                <input id="code-github" type="url" inputmode="url" autocomplete="off" autocapitalize="off"
-                       spellcheck="false" placeholder="https://github.com/owner/repo/pull/42" maxlength="1024"
-                       aria-describedby="github-help code-limit code-status" disabled />
-                <p class="hint" id="github-help">This browser fetches the public file or diff directly from GitHub when you ask. Use a /blob/ or /pull/ link without tokens. For private code, choose File.</p>
-              </div>
-              <p class="hint" id="code-limit">Up to 64 KiB of UTF-8 text. Remove secrets and personal data.</p>
-              <label class="confirm"><input type="checkbox" id="code-permission" required aria-describedby="code-status" />I have permission to review this code.</label>
-              <div class="row">
-                <button id="code-button" type="submit" class="primary">Review locally</button>
-                <button id="code-clear" type="button">Clear</button>
-              </div>
-              <p class="status" role="status" id="code-status"></p>
-            </form>
-            <p class="hint">Code stays in your browser. The seller and page scanner receive nothing from this review. Private transfers to a seller are disabled.</p>
-            <section id="code-results" hidden aria-labelledby="code-title">
-              <h2 id="code-title" tabindex="-1">Local findings</h2>
-              <p>We cleared the input. This check reads text only and can miss tools added at runtime.</p>
-              <ul id="code-findings"></ul>
-              <section id="code-proposal" hidden aria-labelledby="proposal-title">
-                <h3 id="proposal-title"></h3>
-                <p id="proposal-body"></p>
-                <pre id="proposal-diff" tabindex="0" aria-label="Proposed changes"></pre>
-                <div class="row">
-                  <button type="button" id="patch-download">Download patch</button>
-                  <button type="button" id="pr-download">Download PR draft</button>
-                </div>
-                <p class="hint">The patch contains source lines. Check the path before sharing. No changes were applied and no pull request was opened.</p>
-              </section>
-              <fieldset id="code-checklist">
-                <legend>Test on a staging site</legend>
-                <label class="confirm"><input type="checkbox" />A listed product returns the published price and currency.</label>
-                <label class="confirm"><input type="checkbox" />A missing product returns no match.</label>
-                <label class="confirm"><input type="checkbox" />The lookup refuses an order or other change.</label>
-              </fieldset>
-              <fieldset id="sql-checklist" hidden>
-                <legend>Before changing the database</legend>
-                <label class="confirm"><input type="checkbox" />Confirm the target schema and migration history.</label>
-                <label class="confirm"><input type="checkbox" />Compare definitions and check locks in staging.</label>
-                <label class="confirm"><input type="checkbox" />Agree on rollback steps with the database owner.</label>
-              </fieldset>
-            </section>
-          </details>
         </div>
 
-        <aside class="sample" aria-labelledby="sample-title">
-          <div class="caption">Try an example</div>
-          <h2 id="sample-title">“Can I afford a bike tune-up?”</h2>
-          <div class="bike">
-            <svg width="96" height="62" viewBox="0 0 96 62" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect width="96" height="62" rx="8" fill="#dbf369" stroke="none"/>
-              <g stroke-width="2.2"><circle cx="23" cy="40" r="15"/><circle cx="73" cy="40" r="15"/>
-              <path d="M23 40 37 19 64 17 45 40zM45 40 34 12m-5 0h12m32 28L62 9h11q6 5-2 7"/>
-              <circle cx="45" cy="40" r="3"/><path d="m45 40 4 6h3"/></g>
-            </svg>
-            <div><strong>Spoke Dubai</strong><small>Bike tune-up · AED 180</small></div>
-          </div>
-          <form id="example">
-            <label for="limit">Your budget (AED)</label>
-            <div class="row">
-              <input id="limit" type="text" inputmode="decimal" value="200" maxlength="12" required pattern="[0-9]+([.][0-9]{1,2})?" />
-              <button type="submit">Check budget</button>
-            </div>
-          </form>
-          <p id="decision" role="status">Try 150, then 200. This demo won’t book or charge you.</p>
-          <a id="open-shop" href="/merchant/#tune-up" hidden>Preview the booking <span aria-hidden="true">→</span></a>
+        <aside class="steps" aria-labelledby="steps-title">
+          <h2 id="steps-title" class="caption">What we check</h2>
+          <ol>
+            <li>
+              <span class="num" aria-hidden="true">1</span>
+              <div>
+                <h3>Discover</h3>
+                <p>Can an agent find you and read your pages? We look at your sitemap, robots rules and the text on each page.</p>
+              </div>
+            </li>
+            <li>
+              <span class="num" aria-hidden="true">2</span>
+              <div>
+                <h3>List</h3>
+                <p>Are your products, services and prices written down clearly enough to be listed and compared?</p>
+              </div>
+            </li>
+            <li>
+              <span class="num" aria-hidden="true">3</span>
+              <div>
+                <h3>Buy</h3>
+                <p>Is there a clear next step, such as checkout, booking or a quote form, with terms a buyer can read?</p>
+              </div>
+            </li>
+          </ol>
         </aside>
       </section>
 
-      <section id="report" hidden aria-labelledby="report-title">
-        <a id="back-to-site" href="#site-title" hidden>Back to website report</a>
-        <section id="commerce" class="panel" aria-labelledby="buyer-title" hidden>
-          <div class="caption">What a buyer’s agent sees</div>
-          <h2 id="buyer-title" tabindex="-1"></h2>
-          <p id="seller"></p>
-          <div id="catalog"></div>
-          <p class="hint">We compare the initial HTML with its structured data. Check the destination, final price and terms yourself before you buy.</p>
-          <details id="budget-test" hidden>
-            <summary>Test a customer’s budget</summary>
-            <p>Each test joins your next baseline. Use example budgets only. Review or clear them under “Check for changes” before saving.</p>
-            <form id="budget-form">
-              <label>Published service<select id="service-choice" required></select></label>
-              <label><span id="budget-label">Maximum price</span><input id="budget" inputmode="decimal" required maxlength="16" pattern="[0-9]+([.][0-9]{1,3})?" /></label>
-              <button type="submit" class="primary">Test budget</button>
+      <section id="report" class="report" hidden aria-labelledby="report-title">
+        <header class="report-head">
+          <p class="caption">Website report</p>
+          <h2 id="report-title" tabindex="-1"></h2>
+          <p id="report-meta" class="meta"></p>
+        </header>
+        <p id="report-stop" class="notice" hidden></p>
+
+        <div id="report-body">
+          <ul id="pillars" class="pillars" aria-label="Results"></ul>
+
+          <section class="fixes" aria-labelledby="fixes-title">
+            <div class="fixes-head">
+              <h3 id="fixes-title">Fixes</h3>
+              <div class="actions" id="fix-actions">
+                <button type="button" id="download-all" class="primary">Download all fixes</button>
+                <button type="button" id="email-toggle" aria-expanded="false" aria-controls="email-form">Email to my developer</button>
+              </div>
+            </div>
+            <form id="email-form" class="email-form" hidden novalidate>
+              <label for="email">Developer’s email</label>
+              <div class="field">
+                <input id="email" name="email" type="email" inputmode="email" autocomplete="off" autocapitalize="off"
+                       spellcheck="false" placeholder="name@company.com" maxlength="254" aria-describedby="email-note" required />
+                <button type="submit">Open email</button>
+              </div>
+              <p id="email-note" class="hint" role="status">The download starts too, so you can attach it to the email.</p>
             </form>
-            <p id="budget-result" role="status"></p>
-          </details>
-          <details id="builder">
-            <summary>Build a service offer for your page</summary>
-            <p>Create a visible service card and matching JSON-LD. Use approved public facts and links on your site. Your entries stay in this browser.</p>
-            <form id="offer-form" autocomplete="off">
-              <label>Company<input name="company" required maxlength="100" /></label>
-              <label>Service name<input name="name" required maxlength="100" /></label>
-              <label class="wide">What’s included<input name="description" required maxlength="360" /></label>
-              <label>Stable service ID<input name="id" required placeholder="bike-tune-up" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{0,63}" /></label>
-              <label>Buyer action<select name="action"><option value="book">Book</option><option value="buy">Buy</option><option value="quote">Request a quote</option></select></label>
-              <label>Fixed price<input name="price" required inputmode="decimal" placeholder="180.00" maxlength="12" /></label>
-              <label>Currency<input name="currency" required placeholder="AED" maxlength="3" pattern="[A-Za-z]{3}" /></label>
-              <label>Terms URL<input name="terms" required placeholder="/terms" maxlength="300" /></label>
-              <label>Action URL<input name="url" required placeholder="/book/bike-tune-up" maxlength="300" /></label>
-              <label class="wide confirm"><input type="checkbox" required name="permission" />I’ve checked the service details and have permission to use them.</label>
-              <div class="wide"><button class="primary" type="submit">Download offer HTML</button>
-              <p class="status" id="builder-status" role="status"></p></div>
-            </form>
-          </details>
-          <details id="compare">
-            <summary>Check for changes after a release</summary>
-            <p>Save an approved copy of these offers. Retest to compare the seller, scope, prices, terms links, on-page terms and destinations. Files stay local.</p>
-            <div id="budget-queue" hidden>
-              <h3>Budget tests to include</h3>
-              <ul id="budgets"></ul>
-              <button id="clear-budgets" type="button">Clear budget tests</button>
-            </div>
-            <div class="row">
-              <button type="button" id="approve-offers">Approve and save baseline</button>
-              <button type="button" id="retest">Retest page</button>
-            </div>
-            <label for="restore">Or compare a saved baseline with this scan</label>
-            <input id="restore" type="file" accept="application/json,.json" />
-            <p id="comparison" role="status"></p>
-            <ul id="changes"></ul>
-          </details>
-        </section>
-        <div class="score-row">
-          <div class="score"><span id="score-value">0</span><span class="of">/100</span></div>
-          <div>
-            <h2 id="report-title" tabindex="-1">Technical checks</h2>
-            <p id="report-url"></p>
-          </div>
-          <button id="plan-button" type="button">Download plan</button>
-        </div>
-        <div class="review">
-          <section class="panel" aria-labelledby="checks-title">
-            <h3 id="checks-title">What the scan found</h3>
-            <p>The score averages four groups of checks. Live tools and agent endpoints stay untested.</p>
-            <div id="sections"></div>
+            <p id="fix-empty" class="notice" hidden>Nothing to fix on the pages we checked. Confirm final prices and checkout links yourself before sending buyers there.</p>
+            <ol id="fix-list" class="fix-list"></ol>
           </section>
-          <section class="panel drafts" aria-labelledby="drafts-title">
-            <h3 id="drafts-title">Draft files for review</h3>
-            <p id="draft-help">Checking availability…</p>
-            <div id="draft-controls" hidden>
-              <fieldset id="choices" aria-label="Choose files to draft"></fieldset>
-              <details class="disclosure">
-                <summary>What data does the model receive?</summary>
-                <p>We can send the page address, title, description, up to 6,000 characters of text, form labels, search fields and links. A card repair can include the validation error and the model’s first draft.</p>
-                <p>Our server can reuse public scans for 10 minutes and successful drafts for 6 hours.</p>
-              </details>
-              <button id="generate-button" type="button" class="primary" disabled>Generate drafts</button>
-              <button id="stop-button" type="button" hidden>Stop</button>
+
+          <details id="pages" class="pages">
+            <summary><span id="pages-summary">Pages we checked</span></summary>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th scope="col">Page</th><th scope="col">Status</th><th scope="col" class="num-col">Offers</th></tr></thead>
+                <tbody id="pages-body"></tbody>
+              </table>
             </div>
-            <p id="generate-status" class="status" role="status"></p>
-          </section>
+          </details>
+          <p id="model-note" class="credit"></p>
         </div>
-      </section>
-      <section id="files" hidden aria-labelledby="files-title">
-        <h2 id="files-title">Draft review</h2>
-        <p>Check the facts and test the code on a staging site. Only drafts that pass the file checks are available to download.</p>
-        <div id="file-list"></div>
       </section>
 
-      <section id="engineer-handoff" class="handoff panel" hidden aria-labelledby="handoff-title">
-        <h2 id="handoff-title">Share with your developer</h2>
-        <p id="handoff-status" role="status"></p>
-        <div class="row">
-          <button id="download-kit" type="button" class="primary">Download ZIP</button>
-          <button id="email-engineer" type="button" aria-expanded="false" aria-controls="engineer-email">Prepare email</button>
-        </div>
-        <div id="engineer-email" hidden>
-          <p>Check the draft and files before sharing. Add your developer’s address in your email app.</p>
-          <pre id="engineer-email-preview" tabindex="0" aria-label="Email draft"></pre>
-          <div class="row">
-            <button id="download-email" type="button">Download email with ZIP (.eml)</button>
-            <a id="open-email" class="button" href="mailto:">Open email app</a>
-          </div>
-          <p class="hint">The .eml includes the ZIP. If you open your email app directly, attach the ZIP yourself.</p>
-        </div>
+      <section id="next" class="help" aria-labelledby="hire-title">
+        <article data-offer-id="engineering">
+          <h2 id="hire-title">Need help fixing this?</h2>
+          <p>An engineer can make the fixes from your report and connect your booking or checkout flow. We agree on scope and price before work starts.</p>
+          <p class="service-links"><a class="button primary" href="/request/">Request a quote</a><a href="/service-terms/">Service terms</a></p>
+        </article>
       </section>
-      <section id="site-report" hidden aria-labelledby="site-title">
-        <header class="site-head">
-          <div>
-            <p class="caption">Website report</p>
-            <h2 id="site-title" tabindex="-1"></h2>
-            <p id="site-summary"></p>
-            <p id="site-source" class="hint"></p>
-          </div>
-          <div class="row">
-            <a href="#review-title" id="site-review-link" hidden>Review more pages</a>
-            <button type="button" id="site-download">Download report</button>
-          </div>
-        </header>
-        <p id="site-missing" hidden>The address you entered isn’t among the pages selected for today’s check.</p>
-        <div class="review">
-          <section class="panel" aria-labelledby="fixes-title">
-            <h3 id="fixes-title">What to fix first</h3>
-            <div id="site-findings"></div>
-          </section>
-          <section class="panel" aria-labelledby="pages-title">
-            <h3 id="pages-title">Page details</h3>
-            <p>Select a page to see what the agent found or check it again.</p>
-            <div id="site-pages"></div>
-          </section>
-        </div>
-        <section class="site-upgrade panel" aria-labelledby="review-title">
-          <div>
-            <h3 id="review-title" tabindex="-1">More than 20 pages?</h3>
-            <p>Get a review of up to 100 pages for US$149. We’ll show you what’s blocking buyers and how to fix it.</p>
-          </div>
-          <a class="button primary" href="/request/">See what’s included</a>
-        </section>
-      </section>
-      <section id="next" class="panel" aria-labelledby="hire-title">
-        <div>
-          <article data-offer-id="engineering">
-            <h2 id="hire-title">Want us to make the changes?</h2>
-            <p>Our engineers can make your offers easier for agents to find and connect them to your booking or checkout flow.</p>
-            <p class="service-links"><a href="/request/">Request a quote</a><a href="/service-terms/">Service terms</a></p>
-          </article>
-          <p id="engagement">We agree on monthly scope and price before work starts. Your team approves every release and controls payments.</p>
-          <p id="listing" hidden><a id="list-link" href="https://stellarfirm.ai/marketplace">Browse the StellarFirm Marketplace</a></p>
-        </div>
-        <div id="request">
-          <a id="setup-link" class="button" href="https://stellarfirm.ai/book-a-demo">Book a demo <span aria-hidden="true">↗</span></a>
-          <small>Via StellarFirm</small>
-        </div>
-      </section>
-      <p class="research">
-        In <a href="https://arxiv.org/pdf/2609.34951#page=11">Ora’s pricing study</a>, answers based only on a business’s own pages
-        scored 60.4% for accuracy. Other answers scored 36.9%.
-      </p>
     </main>
     <footer class="foot container">
       <span>Agent Ready</span>
-      <nav aria-label="Developer resources">
-        <a href="/.well-known/agent-card.json">A2A planner</a>
+      <nav aria-label="More">
+        <a href="/service-terms/">Service terms</a>
         <a href="/llms.txt">llms.txt</a>
       </nav>
     </footer>

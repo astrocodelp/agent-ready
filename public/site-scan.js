@@ -1,24 +1,317 @@
-// Treat titles, paths and extracted evidence as text. Retests go through the
-// existing public-page checker and never follow a buying link.
+// Renders the website report. Everything from the scan is untrusted text:
+// it only ever goes into the page with textContent, never as markup.
+import { makeZip } from "./engineer-handoff.js";
+
 const $ = id => document.getElementById(id);
+const SEVERITY = { high: 0, medium: 1, low: 2 };
+const SEVERITY_LABEL = { high: "High priority", medium: "Medium priority", low: "Low priority" };
+const LANGUAGE = { html: "HTML", json: "JSON", text: "Text", xml: "XML" };
+const MIME = { html: "text/html", json: "application/json", text: "text/plain", xml: "application/xml" };
+const VERDICT = { pass: "Pass", partial: "Needs work", fail: "Failing" };
+const PILLARS = { discover: "Discover", list: "List", buy: "Buy" };
+export const MAIL_LIMIT = 1800;
+const MAIL_NOTE = "\n\n…\nFull code is in the attached download.";
+
 function add(parent, tag, text = "", className) {
   const node = document.createElement(tag);
-  node.textContent = text;
+  if (text) node.textContent = text;
   if (className) node.className = className;
   parent.append(node);
   return node;
 }
+const text = value => (typeof value === "string" ? value.trim() : "");
+const strings = value => (Array.isArray(value) ? value.filter(item => typeof item === "string" && item) : []);
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-async function requestReport(url, nexus, signal, progress) {
+// ---------------------------------------------------------------- report data
+
+function safePath(name) {
+  return String(name ?? "").replace(/\\/g, "/").split("/")
+    .filter(part => part && part !== "." && part !== "..").join("/")
+    .replace(/[^A-Za-z0-9._/-]/g, "-").slice(0, 120);
+}
+
+function snippetOf(value) {
+  if (!value || typeof value !== "object" || typeof value.code !== "string" || !value.code.trim()) return null;
+  const lang = Object.hasOwn(LANGUAGE, value.lang) ? value.lang : "text";
+  return { file: safePath(value.file) || `fix.${lang === "text" ? "txt" : lang}`, lang, code: value.code, where: text(value.where) };
+}
+
+/** Fixes in order of severity. AI fixes win over rule findings when present. */
+export function fixesOf(report) {
+  const ai = Array.isArray(report?.aiFixes) ? report.aiFixes : [];
+  const source = ai.length ? ai : Array.isArray(report?.findings) ? report.findings : [];
+  return source.filter(item => item && typeof item === "object" && text(item.title))
+    .map((item, index) => ({
+      index,
+      title: text(item.title),
+      why: text(item.why) || text(item.fix),
+      pages: strings(item.pages ?? item.urls),
+      severity: Object.hasOwn(SEVERITY, item.severity) ? item.severity : "medium",
+      snippet: snippetOf(item.snippet),
+      retest: text(item.retest),
+    }))
+    .sort((a, b) => SEVERITY[a.severity] - SEVERITY[b.severity] || a.index - b.index);
+}
+
+function pillarKey(category) {
+  const value = String(category ?? "").toLowerCase();
+  if (/buy|journey|checkout|cart|book|quote|terms|action|purchase|handoff|payment/.test(value)) return "buy";
+  if (/discover|crawl|robots|sitemap|llms|index|access|read|find/.test(value)) return "discover";
+  return "list";
+}
+
+const ALL_CLEAR = {
+  discover: "Agents can find and read your pages.",
+  list: "Your products and prices are clear on the page.",
+  buy: "A buyer can reach a clear next step.",
+};
+
+/** Verdicts for Discover, List and Buy. Uses the report's own when it has them. */
+export function pillarsOf(report) {
+  const findings = Array.isArray(report?.findings) ? report.findings : [];
+  const pages = Array.isArray(report?.pages) ? report.pages : [];
+  const noPages = pages.length > 0 && !pages.some(page => page?.status === "checked");
+  return Object.keys(PILLARS).map(key => {
+    const given = report?.pillars?.[key];
+    if (given && Object.hasOwn(VERDICT, given.verdict)) {
+      return { key, verdict: given.verdict, summary: text(given.summary) || VERDICT[given.verdict] };
+    }
+    if (noPages) return { key, verdict: "fail", summary: "We couldn’t read any pages to check." };
+    const mine = findings.filter(item => pillarKey(item?.category) === key);
+    if (!mine.length) return { key, verdict: "pass", summary: ALL_CLEAR[key] };
+    const verdict = mine.some(item => item.severity === "high") ? "fail" : "partial";
+    return { key, verdict, summary: `${plural(mine.length, "fix")} to make. Start with: ${text(mine[0].title)}` };
+  });
+}
+
+function fixText(fix, number) {
+  const lines = [`${number}. ${fix.title} (${fix.severity} priority)`];
+  if (fix.why) lines.push(fix.why);
+  if (fix.pages.length) lines.push(`Pages: ${fix.pages.slice(0, 5).join(", ")}${fix.pages.length > 5 ? ` and ${fix.pages.length - 5} more` : ""}`);
+  if (fix.snippet) {
+    lines.push("", `File: ${fix.snippet.file}`);
+    if (fix.snippet.where) lines.push(`Where to paste: ${fix.snippet.where}`);
+    lines.push(fix.snippet.code.trimEnd());
+  }
+  return lines.join("\n");
+}
+
+/** The email: subject and a body cut to about 1,800 characters. */
+export function buildMail(host, fixes, email = "") {
+  const subject = `Agent Ready fixes for ${host}`;
+  const full = [`Here are the fixes from the Agent Ready check of ${host}.`, ...fixes.map((fix, i) => fixText(fix, i + 1))].join("\n\n");
+  const truncated = full.length > MAIL_LIMIT;
+  const body = truncated ? full.slice(0, MAIL_LIMIT - MAIL_NOTE.length).trimEnd() + MAIL_NOTE : full;
+  const to = encodeURIComponent(email.replace(/[\s?&#]/g, "")).replace(/%40/g, "@");
+  return { subject, body, truncated, href: `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` };
+}
+
+/** Files for the ZIP. The report's own bundle wins; otherwise one file per snippet. */
+export function filesOf(report, fixes) {
+  const files = new Map();
+  const put = (name, code) => {
+    let path = safePath(name) || "fix.txt";
+    if (path.toLowerCase() === "readme.md") path = "fix-" + path;
+    for (let n = 2; files.has(path); n++) path = path.replace(/(\.[^./]*)?$/, `-${n}$1`);
+    files.set(path, code);
+  };
+  const bundle = Array.isArray(report?.bundle) ? report.bundle : [];
+  for (const entry of bundle) if (entry && typeof entry.code === "string" && entry.code.trim()) put(entry.file, entry.code);
+  if (!files.size) for (const fix of fixes) if (fix.snippet) put(fix.snippet.file, fix.snippet.code);
+  return files;
+}
+
+/** A readable list of the fixes and files, for the top of the ZIP. */
+export function readmeOf(host, report, fixes, files) {
+  const lines = [`# Agent Ready fixes for ${host}`, ""];
+  if (report?.checkedAt) lines.push(`Checked ${report.checkedAt}`, "");
+  lines.push("Review each change on a test copy of your site before you publish it.", "", "## Fixes", "");
+  if (!fixes.length) lines.push("No fixes were needed on the pages we checked.");
+  fixes.forEach((fix, i) => {
+    lines.push(`${i + 1}. ${fix.title} (${fix.severity} priority)`);
+    if (fix.why) lines.push(`   ${fix.why}`);
+    if (fix.snippet) lines.push(`   Code: ${fix.snippet.file}${fix.snippet.where ? ` - ${fix.snippet.where}` : ""}`);
+    if (fix.pages.length) lines.push(`   Pages: ${fix.pages.join(", ")}`);
+    lines.push("");
+  });
+  if (files.size) lines.push("## Files", "", ...[...files.keys()].map(path => `- ${path}`), "");
+  return lines.join("\n");
+}
+
+/** The ZIP as a Blob: README.md followed by the files. */
+export function buildKit(host, report, fixes) {
+  const files = filesOf(report, fixes);
+  const slug = host.toLowerCase().replace(/[^a-z0-9.-]/g, "-").slice(0, 100);
+  return {
+    name: `agent-ready-fixes-${slug}.zip`,
+    files,
+    blob: makeZip(new Map([["README.md", readmeOf(host, report, fixes, files)], ...files])),
+  };
+}
+
+// ------------------------------------------------------------------ rendering
+
+function codeBlock(parent, snippet, download) {
+  const figure = add(parent, "figure", "", "code");
+  const bar = add(figure, "div", "", "code-bar");
+  add(bar, "span", snippet.file, "code-file");
+  add(bar, "span", LANGUAGE[snippet.lang], "code-lang");
+  const copy = add(bar, "button", "Copy", "quiet copy");
+  copy.type = "button";
+  const save = add(bar, "button", "Download", "quiet");
+  save.type = "button";
+  const pre = add(figure, "pre");
+  pre.tabIndex = 0;
+  pre.setAttribute("aria-label", `Code for ${snippet.file}`);
+  const code = add(pre, "code");
+  for (const line of snippet.code.replace(/\s+$/, "").split("\n")) add(code, "span", line, "line");
+  if (snippet.where) {
+    const where = add(figure, "p", "", "where");
+    add(where, "strong", "Where to paste: ");
+    where.append(snippet.where);
+  }
+  let timer;
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(snippet.code);
+      copy.textContent = "Copied";
+    } catch {
+      copy.textContent = "Select and copy";
+    }
+    clearTimeout(timer);
+    timer = setTimeout(() => (copy.textContent = "Copy"), 1500);
+  });
+  save.addEventListener("click", () => download(snippet.file.split("/").pop(), snippet.code, MIME[snippet.lang]));
+}
+
+function showFix(list, fix, number, download) {
+  const item = add(list, "li", "", "fix");
+  add(item, "p", `${number}. ${SEVERITY_LABEL[fix.severity]}`, `caption sev-${fix.severity}`);
+  add(item, "h4", fix.title);
+  if (fix.why) add(item, "p", fix.why, "why");
+  if (fix.pages.length) {
+    const pages = add(item, "details", "", "affected");
+    add(add(pages, "summary"), "span", `Affects ${plural(fix.pages.length, "page")}`);
+    const urls = add(pages, "ul");
+    for (const url of fix.pages) add(urls, "li", url);
+  }
+  if (fix.snippet) codeBlock(item, fix.snippet, download);
+  if (fix.retest) add(item, "p", `To check: ${fix.retest}`, "hint");
+}
+
+function showPages(pages) {
+  const body = $("pages-body");
+  body.replaceChildren();
+  for (const page of pages) {
+    const row = add(body, "tr");
+    const cell = add(row, "td");
+    add(cell, "span", page.title || page.url, "page-title");
+    if (page.title) add(cell, "small", page.url);
+    const skipped = page.status === "skipped";
+    if (skipped && page.reason) add(cell, "small", page.reason, "reason");
+    add(add(row, "td"), "span", skipped ? "Skipped" : "Checked", skipped ? "state skipped" : "state");
+    add(row, "td", skipped ? "–" : String(page.offers ?? 0), "num-col");
+  }
+}
+
+/** Fill in the report. `deps.download(name, content, type)` saves a file. */
+export function showReport(url, report, deps) {
+  const pages = Array.isArray(report.pages) ? report.pages.filter(page => page && typeof page.url === "string") : [];
+  const checked = pages.filter(page => page.status === "checked").length;
+  const skipped = pages.length - checked;
+  const host = new URL(url).hostname;
+  const fixes = fixesOf(report);
+  const time = new Date(report.checkedAt);
+  $("report-title").textContent = host;
+  $("report-meta").textContent = [
+    plural(checked, "page") + " checked",
+    ...(skipped ? [`${skipped} skipped`] : []),
+    ...(report.more ? [plural(report.more, "more link") + " not checked"] : []),
+    ...(Number.isNaN(time.getTime()) ? [] : [time.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })]),
+  ].join(" · ");
+
+  const stopped = !checked;
+  $("report-stop").hidden = !stopped;
+  $("report-stop").textContent = stopped ? pages.find(page => page.reason)?.reason
+    || "We couldn’t read any public pages. Check the address and try again." : "";
+  $("report-body").hidden = stopped;
+
+  const grid = $("pillars");
+  grid.replaceChildren();
+  for (const pillar of pillarsOf(report)) {
+    const card = add(grid, "li", "", `pillar ${pillar.verdict}`);
+    add(card, "h3", PILLARS[pillar.key]);
+    add(card, "span", VERDICT[pillar.verdict], "verdict");
+    add(card, "p", pillar.summary);
+  }
+
+  const list = $("fix-list");
+  list.replaceChildren();
+  fixes.forEach((fix, index) => showFix(list, fix, index + 1, deps.download));
+  $("fix-empty").hidden = fixes.length > 0;
+  $("fix-actions").hidden = !fixes.length;
+  $("fixes-title").textContent = fixes.length ? `Fixes (${fixes.length})` : "Fixes";
+  $("email-form").hidden = true;
+  $("email-toggle").setAttribute("aria-expanded", "false");
+
+  $("pages-summary").textContent = `Pages we checked (${pages.length})`;
+  showPages(pages);
+  $("model-note").textContent = report.analysis === "nexus"
+    ? `Checked by ${text(report.model) || "an AI model"} on Fireworks`
+    : "Checked with automated rules";
+
+  const kit = () => buildKit(host, report, fixes);
+  const saveKit = () => {
+    const { name, blob } = kit();
+    deps.download(name, blob, "application/zip");
+  };
+  $("download-all").onclick = saveKit;
+  $("email-toggle").onclick = () => {
+    const form = $("email-form");
+    form.hidden = !form.hidden;
+    $("email-toggle").setAttribute("aria-expanded", String(!form.hidden));
+    if (!form.hidden) $("email").focus();
+  };
+  $("email-form").onsubmit = event => {
+    event.preventDefault();
+    const input = $("email");
+    if (!input.checkValidity()) {
+      $("email-note").textContent = "Enter your developer’s email address.";
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+      return;
+    }
+    input.removeAttribute("aria-invalid");
+    const mail = buildMail(host, fixes, input.value.trim());
+    saveKit();
+    $("email-note").textContent = mail.truncated
+      ? "The email has the first part of the code. Attach the download for the full code."
+      : "Your download started. Attach it to the email if you want the code as files.";
+    deps.openMail(mail.href);
+  };
+
+  const section = $("report");
+  section.classList.remove("enter");
+  section.hidden = false;
+  void section.offsetWidth;
+  section.classList.add("enter");
+  $("report-title").focus({ preventScroll: true });
+  section.scrollIntoView?.({ block: "start" });
+}
+
+// ------------------------------------------------------------------ requests
+
+async function requestReport(url, signal, progress) {
   const response = await fetch("/api/site-scan", {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/x-ndjson" },
-    body: JSON.stringify({ url, nexus }),
+    body: JSON.stringify({ url }),
     signal,
   });
   if (!response.ok || !response.body) {
     const body = await response.json().catch(() => ({}));
-    throw Error(body.error || "We couldn’t scan this site. Check the address and try again.");
+    throw Error(body.error || "We couldn’t check this site. Check the address and try again.");
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
@@ -32,7 +325,7 @@ async function requestReport(url, nexus, signal, progress) {
       for (const line of lines) {
         if (!line.trim()) continue;
         const event = JSON.parse(line);
-        if (event.type === "error") throw Error(event.error || "The scan failed. Please try again.");
+        if (event.type === "error") throw Error(event.error || "The check failed. Please try again.");
         if (event.type === "progress") progress(event.checked, event.total);
         if (event.type === "result") return event.report;
       }
@@ -40,119 +333,39 @@ async function requestReport(url, nexus, signal, progress) {
   } finally {
     reader.releaseLock();
   }
-  throw Error("The scan ended early. Check your connection and try again.");
+  throw Error("The check ended early. Check your connection and try again.");
 }
 
-function showFinding(parent, finding) {
-  const row = add(parent, "article", "", "site-finding");
-  const count = finding.urls.length;
-  const category = finding.category === "catalog" ? "Catalog" : "Buyer journey";
-  add(row, "small", category + " · " + finding.severity + " priority", "caption");
-  add(row, "h4", finding.title);
-  add(row, "p", finding.fix);
-  const proof = add(row, "details");
-  add(proof, "summary", "Evidence from " + count + (count === 1 ? " page" : " pages"));
-  for (const detail of finding.evidence) add(proof, "p", detail);
-  const list = add(proof, "ul", "", "site-paths");
-  for (const url of finding.urls) add(list, "li", url);
-  const retest = add(proof, "p");
-  add(retest, "strong", "How to retest. ");
-  retest.append(finding.retest);
-}
-
-function showPage(page, number, retest) {
-  const row = add($("site-pages"), "details", "", "section");
-  const summary = add(row, "summary");
-  const title = add(summary, "span", "Page " + number + (page.title ? " · " + page.title : ""));
-  add(title, "small", page.url);
-  if (page.status === "skipped") {
-    add(summary, "span", "Skipped", "section-score error");
-    add(row, "p", page.reason || "This page could not be checked.");
-    return;
-  }
-  add(summary, "span", page.offers + (page.offers === 1 ? " offer" : " offers"), "section-score");
-  for (const detail of page.evidence) add(row, "p", detail);
-  const button = add(row, "button", "Retest this page");
-  button.type = "button";
-  button.addEventListener("click", () => retest(page.url));
-}
-
-function showReport(url, report, retest) {
-  const { pages, findings, analysis, more } = report;
-  const checked = pages.filter(page => page.status === "checked").length;
-  $("site-title").textContent = new URL(url).hostname;
-  $("site-summary").textContent = [
-    checked + (checked === 1 ? " page checked" : " pages checked"),
-    pages.length - checked + " skipped",
-    ...(more ? [more + (more === 1 ? " more link found" : " more links found")] : []),
-  ].join(" · ");
-  const source = analysis === "nexus" ? (report.analysisCached ? "Reused Nexus ranking" : "Prioritized by Nexus")
-    : analysis === "fallback" ? "Nexus ranking unavailable. Showing automated checks." : "Automated checks";
-  const time = new Date(report.checkedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-  $("site-source").textContent = (report.cached ? "Cached report from " : "Checked ") + time + " · " + source;
-  // An ordinary www redirect or a trailing slash can change the recorded URL.
-  const normalized = value => value.replace(/^https:\/\/www\./, "https://").replace(/\/$/, "");
-  $("site-missing").hidden = !pages.length || pages.some(page => normalized(page.url) === normalized(url));
-  $("site-review-link").hidden = !checked || !more;
-  $("review-title").closest("section").hidden = !checked || !more;
-  $("fixes-title").textContent = checked ? "What to fix first" : "Why the check stopped";
-  const fixes = $("site-findings");
-  fixes.replaceChildren();
-  if (!checked) add(fixes, "p", pages[0]?.reason || "We couldn’t read any public pages. Check the address and try again.");
-  else if (!findings.length) add(fixes, "p", "No issues surfaced in the checked pages. Confirm the final prices and destinations before sending buyers there.");
-  for (const finding of findings.slice(0, 3)) showFinding(fixes, finding);
-  if (findings.length > 3) {
-    const rest = add(fixes, "details", "", "site-more");
-    const count = findings.length - 3;
-    add(rest, "summary", count + (count === 1 ? " more finding" : " more findings"));
-    for (const finding of findings.slice(3)) showFinding(rest, finding);
-  }
-  $("site-pages").replaceChildren();
-  pages.forEach((page, index) => showPage(page, index + 1, retest));
-  $("site-progress").hidden = true;
-  $("site-report").hidden = false;
-  $("site-title").focus({ preventScroll: true });
-  $("site-report").scrollIntoView?.({ block: "start" });
-}
-
-export function mountSiteScan(download, retest) {
-  const nexus = $("site-nexus"), status = $("scan-status");
-  const button = $("scan-button"), meter = $("site-meter");
-  let report, controller;
-  function setBusy(busy, scanningSite = false) {
-    nexus.disabled = busy;
-    button.textContent = busy ? "Checking…" : "Check site";
-    for (const action of $("site-pages").querySelectorAll("button")) action.disabled = busy;
-    $("site-progress").hidden = !busy || !scanningSite;
-    if (!busy) nexus.checked = false;
-  }
-  $("site-cancel").addEventListener("click", () => controller?.abort());
-  $("site-download").addEventListener("click", () => {
-    if (report) download("agent-ready-site.json", JSON.stringify(report, null, 2), "application/json");
-  });
+export function mountSiteScan(deps) {
+  const status = $("scan-status"), meter = $("scan-progress"), row = $("scan-progress-row");
+  const button = $("scan-button");
+  let controller;
+  $("scan-cancel").addEventListener("click", () => controller?.abort());
   return {
-    setBusy,
+    setBusy(busy) {
+      button.textContent = busy ? "Checking…" : "Check my site";
+      row.classList.toggle("idle", !busy);
+    },
     clear() {
-      report = null;
-      $("site-report").hidden = true;
-      $("site-findings").replaceChildren();
-      $("site-pages").replaceChildren();
+      $("report").hidden = true;
+      $("report").classList.remove("enter");
     },
     async run(url) {
       controller = new AbortController();
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(55_000)]);
-      status.textContent = "Finding public product and service pages…";
-      meter.removeAttribute("value");
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]);
+      status.textContent = "Finding your pages…";
+      meter.max = 1;
+      meter.value = 0;
       try {
-        report = await requestReport(url, nexus.checked, signal, (checked, total) => {
+        const report = await requestReport(url, signal, (checked, total) => {
           if (!total) return;
           meter.max = total;
           meter.value = checked;
-          status.textContent = checked < total ? `Checking pages… ${checked} of ${total} processed.` : "Preparing the report…";
+          status.textContent = checked < total ? `Checked ${checked} of ${total} pages` : "Reading the results…";
         });
         signal.throwIfAborted();
         status.textContent = "";
-        showReport(url, report, retest);
+        showReport(url, report, deps);
       } catch (error) {
         if (signal.aborted) {
           if (controller.signal.aborted) throw controller.signal.reason;

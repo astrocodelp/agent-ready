@@ -5,321 +5,111 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
     />
-    <title>Website workshop · Agent Ready</title>
+    <title>What can an AI shopper find on your site? · Agent Ready</title>
     <meta
       name="description"
-      content="Test a shopper’s search on your catalog or service page. Review a read-only lookup and download a developer kit. Your HTML stays in this browser."
+      content="Enter your website. See the products and services an AI shopping assistant can read, what it would miss, and get the code to fix it."
     />
     <link rel="icon" href="/favicon.svg" />
     <link rel="stylesheet" href="/workshop/workshop.css" />
     <script type="module" src="/workshop/workshop.js"></script>
   </head>
   <body>
-    <header>
-      <div class="top container">
-        <div class="brand">
-          <a href="/"><img src="/favicon.svg" width="35" height="35" alt="" />Agent Ready</a
-          ><span class="scope">Website workshop</span>
-        </div>
-        <div class="mark">
-          <svg
-            width="17"
-            height="17"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5l8-3zm-4 10 3 3 5-6" /></svg
-          >Local mode
-        </div>
-      </div>
+    <header class="top container">
+      <a class="brand" href="/"><img src="/favicon.svg" width="28" height="28" alt="" />Agent Ready</a>
+      <a class="back" href="/">Scan a site</a>
     </header>
     <main class="container">
-      <noscript>Enable JavaScript to run the local workshop.</noscript>
-      <section id="setup">
-        <div class="heading">
-          <div>
-            <div class="caption">Set up a lookup</div>
-            <h1 tabindex="-1" id="intro">What should agents find?</h1>
-            <p id="lead">
-              Try a customer search against your public page. Check which offers an assistant could return
-              before you share the code.
-            </p>
+      <noscript><p class="note">Turn on JavaScript to look up your site.</p></noscript>
+      <section class="hero" aria-labelledby="title">
+        <h1 id="title">What can an AI shopper find on your site?</h1>
+        <p class="lead">
+          Enter your website. We read it the way a shopping assistant would and show the products and
+          services it can pick up.
+        </p>
+        <form id="lookup" class="lookup" novalidate>
+          <label for="url">Your website</label>
+          <div class="field">
+            <input id="url" name="url" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="https://your-site.com" maxlength="300" />
+            <button id="go" class="primary" type="submit">Find my offers</button>
           </div>
-        </div>
-        <div class="layout setup">
-          <form id="inputs" class="panel">
-            <label for="site">Source website</label>
-            <select id="site">
-              <option value="palm">Palm &amp; Dune · Dubai</option>
-              <option value="fix">Fix Bay · Abu Dhabi</option>
-              <option value="bad">Palm &amp; Dune · Changed card</option>
-              <option value="own">Use my public HTML</option>
-            </select>
-            <div id="custom" hidden>
-              <label for="origin">Website origin</label
-              ><input
-                id="origin"
-                type="url"
-                placeholder="https://company.example"
-                maxlength="180"
-                autocomplete="off"
-              />
-              <div class="row">
-                <label for="source">Public HTML</label
-                ><button type="button" class="sample" id="sample">Load editable example</button>
-              </div>
-              <textarea
-                id="source"
-                placeholder="Paste an HTML snapshot"
-                rows="5"
-                maxlength="150000"
-                spellcheck="false"
-                aria-describedby="format"
-              ></textarea>
-              <p id="format" class="hint">
-                Use one h1 and up to 30 articles. Each needs data-kind="product" or "service", one h2 and one
-                paragraph. Limit 150,000 characters.
-              </p>
-              <details id="connection">
-                <summary>Optional Agent Card</summary>
-                <label for="card">Public /.well-known/agent-card.json</label
-                ><textarea id="card" maxlength="20000" rows="3" spellcheck="false"></textarea>
-                <label for="pin">SHA-256 fingerprint of the exact card text</label
-                ><input id="pin" type="text" maxlength="64" autocomplete="off" />
-                <p class="hint">
-                  Get the fingerprint independently from the site owner. The workshop checks a saved copy. It
-                  makes no requests to the endpoint.
-                </p>
-              </details>
-              <label class="check"
-                ><input type="checkbox" id="right" />I have permission to use this page and have removed
-                private information.</label
-              >
-            </div>
-            <label for="goal">Customer goal</label>
-            <textarea
-              id="goal"
-              rows="2"
-              maxlength="240"
-              required
-              placeholder="Find products or compare service prices"
-            ></textarea>
-            <label for="phrase">Customer search <span class="hint">Optional</span></label>
-            <input
-              id="phrase"
-              type="text"
-              maxlength="100"
-              placeholder="Leave blank to try the first listed name"
-              autocomplete="off"
-            />
-            <details id="expected" hidden>
-              <summary>Specify the expected results</summary>
-              <label for="titles">Exact offer titles, one per line</label>
-              <textarea
-                id="titles"
-                maxlength="3030"
-                rows="2"
-                placeholder="Leave blank to accept any listed match"
-              ></textarea>
-              <label class="check"
-                ><input id="empty" type="checkbox" />This search should return no matches.</label
-              >
-            </details>
-            <div class="actions">
-              <button type="submit" class="primary" id="run">
-                Run agent <span aria-hidden="true">→</span>
-              </button>
-              <button id="inspect" type="button" class="sample" aria-expanded="false" aria-controls="input">
-                Inspect source
-              </button>
-            </div>
-            <div role="alert" id="error" class="finding caution" hidden></div>
-            <pre id="input" tabindex="0" aria-label="Source preview" hidden></pre>
-            <p class="hint" id="disclosure"></p>
-          </form>
-          <aside id="source-preview">
-            <div id="mini">
-              <small id="address"></small>
-              <h2 id="business"></h2>
-              <p id="snippet"></p>
-              <svg viewBox="0 0 160 185" aria-hidden="true" id="palm" preserveAspectRatio="xMaxYMid slice">
-                <circle cx="117" cy="74" r="53" fill="#eab670" />
-                <path d="M69 188Q102 124 102 73" fill="none" stroke="#72513d" stroke-width="10" />
-                <g fill="#376149">
-                  <path
-                    d="M103 74Q83 8 21 38Q60 38 103 74M103 74Q41 38 13 96Q57 69 103 74M103 74Q54 79 60 136Q71 100 103 74M103 74Q84 11 133 1Q113 21 103 74M103 74Q121 11 182 42Q138 40 103 74M103 74Q156 38 171 99Q142 83 103 74M103 74Q161 83 142 144Q133 104 103 74"
-                  />
-                </g>
-                <path d="M-20 185Q74 142 177 155V190Z" fill="#be763d" />
-              </svg>
-              <svg
-                viewBox="0 0 180 170"
-                id="bike"
-                aria-hidden="true"
-                fill="none"
-                stroke="#214b59"
-                stroke-width="5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <circle cx="106" cy="69" r="52" stroke="none" fill="#aed4e2" />
-                <circle cx="53" cy="118" r="35" />
-                <circle cx="151" cy="118" r="35" />
-                <path
-                  d="M53 118l32-50 13 50zm32-50h49l-36 50m53 0-23-68h-10m10 0h19l4 4M85 68l-4-15M72 53h18"
-                />
-              </svg>
-            </div>
-            <div class="guide">
-              <h2>What you’ll check</h2>
-              <ol>
-                <li id="webdesc"></li>
-                <li id="adesc"></li>
-                <li>Approve a local download when you’re ready. Your site stays unchanged.</li>
-              </ol>
-            </div>
-          </aside>
-        </div>
+        </form>
+        <p class="chips" id="chips">
+          <span class="chips-label">Or try:</span>
+          <button type="button" class="chip" data-example="gift">Gift shop</button>
+          <button type="button" class="chip" data-example="bike">Bike repair</button>
+        </p>
+        <p id="error" class="error" role="alert" hidden></p>
       </section>
 
-      <section id="review" hidden>
-        <div class="heading">
-          <div>
-            <div id="label" class="caption"></div>
-            <h1 tabindex="-1" id="heading"></h1>
-            <p id="summary"></p>
+      <div id="loading" class="card skeleton" aria-hidden="true" hidden>
+        <span class="bar wide"></span>
+        <span class="bar"></span>
+        <span class="bar short"></span>
+        <span class="bar"></span>
+      </div>
+      <p id="status" class="sr" role="status" aria-live="polite"></p>
+
+      <section id="found" class="card" aria-labelledby="found-title" hidden>
+        <div class="card-head">
+          <h2 id="found-title"></h2>
+          <p id="example-note" class="tag" hidden>Example, not a real shop</p>
+        </div>
+        <ul id="offers" class="offers"></ul>
+        <p id="warning" class="warning" hidden></p>
+        <p id="signals" class="muted"></p>
+      </section>
+
+      <section id="try" class="card" aria-labelledby="try-title" hidden>
+        <h2 id="try-title">Customer search</h2>
+        <p class="muted">Type what a customer might ask an assistant.</p>
+        <form id="searchForm" class="field" novalidate>
+          <label class="sr" for="query">Customer search</label>
+          <input id="query" type="text" autocomplete="off" maxlength="100" placeholder="date gift boxes" />
+          <button class="primary" type="submit">Search</button>
+        </form>
+        <div id="results" class="results" hidden>
+          <div class="col">
+            <h3>An agent would return</h3>
+            <ul id="returned"></ul>
           </div>
-          <div class="choice">
-            <label for="scenario" id="scenarioLabel">Fictional example</label
-            ><select id="scenario"></select>
+          <div class="col">
+            <h3>An agent would miss</h3>
+            <ul id="missed"></ul>
           </div>
         </div>
-        <div class="layout">
-          <section class="panel">
-            <div class="row">
-              <h2 id="company"></h2>
-              <button class="soft" type="button" id="back">Edit inputs</button>
-            </div>
-            <p id="scope"></p>
-            <form id="lookup">
-              <label for="query">Customer search</label>
-              <div class="search">
-                <input
-                  type="text"
-                  id="query"
-                  maxlength="100"
-                  required
-                  autocomplete="off"
-                  spellcheck="false"
-                /><button class="primary" type="submit">Test <span aria-hidden="true">→</span></button>
-              </div>
-            </form>
-            <div id="results" role="status" aria-atomic="true"></div>
-            <div id="samples" class="pair"></div>
-            <details id="evidence">
-              <summary>Search results and evidence</summary>
-              <p id="method"></p>
-              <div class="table-wrap">
-                <table>
-                  <caption>
-                    Matches per search
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th>Search</th>
-                      <th>Literal</th>
-                      <th>Kit</th>
-                      <th>Expected</th>
-                    </tr>
-                  </thead>
-                  <tbody id="measures"></tbody>
-                </table>
-              </div>
-              <p class="hint" id="limits"></p>
-              <div class="caption">Source fields</div>
-              <dl class="log" id="facts"></dl>
-            </details>
-            <details>
-              <summary>How the agent checked its work</summary>
-              <dl class="log" id="trace"></dl>
-              <p id="api" class="hint"></p>
-            </details>
-            <details>
-              <summary>Source HTML and card checks</summary>
-              <pre id="raw" tabindex="0"></pre>
-            </details>
-          </section>
-          <aside>
-            <section class="approve">
-              <div class="row">
-                <div class="caption">Local export</div>
-                <small id="gate"></small>
-              </div>
-              <h2>Review the kit</h2>
-              <p id="contents"></p>
-              <div class="tip">
-                <div class="row" id="card-note"></div>
-                <p class="detail" id="card-detail"></p>
-              </div>
-              <label class="check"
-                ><input id="approve" type="checkbox" /><span id="approval-label"></span
-              ></label>
-              <button type="button" class="primary" id="download" disabled>Download ZIP</button>
-              <button
-                type="button"
-                id="email-engineer"
-                class="secondary"
-                disabled
-                aria-expanded="false"
-                aria-controls="email-panel"
-              >
-                Prepare email draft
-              </button>
-              <div id="email-panel" hidden>
-                <p class="hint">
-                  Review the draft and attachment before sharing. Add the recipient in your email app.
-                </p>
-                <pre id="email-preview" tabindex="0" aria-label="Email draft"></pre>
-                <button id="download-eml" type="button" class="secondary">
-                  Download email with ZIP (.eml)
-                </button>
-                <p><a id="open-email" href="mailto:">Open email app</a> and attach the ZIP yourself.</p>
-              </div>
-              <small id="receipt" role="status"></small>
-            </section>
-            <div class="note">
-              <details>
-                <summary id="file-count">Inspect drafts</summary>
-                <div class="art">
-                  <label for="artifact">Draft file</label
-                  ><select id="artifact"></select>
-                  <pre id="code" tabindex="0" aria-label="File preview"></pre>
-                  <small>The ZIP also contains a receipt with file fingerprints and test results.</small>
-                </div>
-              </details>
-              <details>
-                <summary>Installation steps</summary>
-                <dl class="log" id="fixes"></dl>
-              </details>
-              <p class="hint">
-                This test runs a local function. Your developer can check browser registration and deployment
-                on staging.
-              </p>
-            </div>
-          </aside>
+        <p id="nothing" class="muted" hidden></p>
+      </section>
+
+      <section id="kit" class="card" aria-labelledby="kit-title" hidden>
+        <h2 id="kit-title">Developer kit</h2>
+        <p class="muted">
+          Give this code to whoever edits your site. It lists the offers above in a form agents read
+          directly.
+        </p>
+        <div class="code-head">
+          <h3>Product data for the page <code>&lt;head&gt;</code></h3>
+          <button type="button" class="ghost" data-copy="jsonld">Copy</button>
         </div>
+        <pre id="jsonld" tabindex="0"></pre>
+        <div class="code-head">
+          <h3>llms.txt for the site root</h3>
+          <button type="button" class="ghost" data-copy="llms">Copy</button>
+        </div>
+        <pre id="llms" tabindex="0"></pre>
+        <div class="actions">
+          <button id="download" type="button" class="primary">Download kit (.zip)</button>
+          <form id="mailForm" class="field" novalidate>
+            <label class="sr" for="email">Developer's email</label>
+            <input id="email" type="email" autocomplete="email" placeholder="developer@company.com" maxlength="200" />
+            <button type="submit" class="secondary">Email to my developer</button>
+          </form>
+        </div>
+        <p id="kit-status" class="muted" role="status" aria-live="polite"></p>
       </section>
     </main>
-    <footer class="container row">
-      <small>Your HTML stays on this device. No account or API key needed.</small
-      ><a href="/">Scan a website</a>
-    </footer>
+    <footer class="container muted">Agent Ready reads public pages only. Examples use fictional shops.</footer>
   </body>
 </html>

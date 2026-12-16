@@ -68,16 +68,14 @@ export function robotPolicy(text: string, origin: URL) {
   const maps = new Set<string>();
   let group: (typeof groups)[number] | undefined;
   let previousAgent = false;
-  if (/<(?:!doctype|html|body)\b/i.test(text)) throw Error();
-  const lines = text.split(/[\r\n]/);
-  if (lines.length > 10_000) throw Error();
-  for (const line of lines) {
-    const clean = line.split("#", 1)[0]!.trim();
-    if (!clean) continue;
-    const colon = clean.indexOf(":");
-    if (colon < 0) throw Error();
-    const key = clean.slice(0, colon).trim().toLowerCase();
-    const value = clean.slice(colon + 1).trim();
+  const clean = text.replace(/^\uFEFF/, "").replace(/\uFFFD/g, "");
+  if (/<(?:!doctype|html|body)\b/i.test(clean)) throw Error();
+  for (const line of clean.split(/[\r\n]/).slice(0, 10_000)) {
+    const content = line.split("#", 1)[0]!.trim();
+    const colon = content.indexOf(":");
+    if (colon < 0) continue;
+    const key = content.slice(0, colon).trim().toLowerCase();
+    const value = content.slice(colon + 1).trim();
     if (key === "user-agent") {
       if (!previousAgent) {
         group = { agents: [], rules: [] };
@@ -87,29 +85,38 @@ export function robotPolicy(text: string, origin: URL) {
     } else if (key === "sitemap" && maps.size < 3) {
       const url = local(value, origin, "sitemap");
       if (url) maps.add(url.href);
-    } else if ((key === "disallow" || key === "allow") && value) {
-      if (!group || value.length > 2048) throw Error();
-      const pattern = decodeURI(value);
-      if (!pattern.startsWith("/") && !pattern.startsWith("*")) throw Error();
-      group.rules.push({ allow: key === "allow", length: pattern.length, matches: matcher(pattern) });
+    } else if ((key === "disallow" || key === "allow") && value && group && value.length <= 2048) {
+      let pattern = value;
+      try { pattern = decodeURI(value); } catch { /* keep the literal pattern */ }
+      if (!pattern.startsWith("/") && !pattern.startsWith("*")) continue;
+      try {
+        group.rules.push({ allow: key === "allow", length: pattern.length, matches: matcher(pattern) });
+      } catch { /* an over-complex pattern is ignored */ }
     }
     previousAgent = key === "user-agent";
   }
-  const exact = groups.filter(g => g.agents.includes("agentready"));
-  const rules = (exact.length ? exact : groups.filter(g => g.agents.includes("*"))).flatMap(g => g.rules);
-  if (rules.length > 2000) throw Error();
-  rules.sort((a, b) => b.length - a.length || Number(b.allow) - Number(a.allow));
+  const rulesFor = (agent: string) => {
+    const exact = groups.filter(g => g.agents.includes(agent));
+    return (exact.length ? exact : groups.filter(g => g.agents.includes("*")))
+      .flatMap(g => g.rules).slice(0, 2000)
+      .sort((a, b) => b.length - a.length || Number(b.allow) - Number(a.allow));
+  };
+  const rules = rulesFor("agentready");
   return {
     maps: [...maps],
     allows(url: URL) {
-      const path = decodeURI(url.pathname);
+      let path = url.pathname;
+      try { path = decodeURI(path); } catch { /* match the raw path */ }
       return rules.find(rule => rule.matches(path))?.allow ?? true;
+    },
+    blocks(agent: string) {
+      return rulesFor(agent.toLowerCase()).find(rule => rule.matches("/"))?.allow === false;
     },
   };
 }
 
 /** Read only direct <loc> entries. Ignore extension data such as images. */
-export function sitemapLinks(body: string, base: URL) {
+export function sitemapLinks(body: string, base: URL, partial = false) {
   const parser = new SaxesParser({ xmlns: true });
   const stack: string[] = [];
   const maps = new Set<string>();
@@ -137,7 +144,11 @@ export function sitemapLinks(body: string, base: URL) {
     stack.pop();
     text = "";
   });
-  parser.write(body).close();
+  try {
+    parser.write(body).close();
+  } catch (error) {
+    if (!partial || (!pages.size && !maps.size)) throw error;
+  }
   return { maps: [...maps], pages: [...pages] };
 }
 
@@ -148,7 +159,7 @@ export function discover(html: string, page: URL) {
   let canonical: string | undefined;
   let noindex = false, nofollow = false, count = 0;
   function walk(node: HastNode, depth: number): string {
-    if (++count > 25_000 || depth > 64) throw Error();
+    if (++count > 500_000 || depth > 512) return "";
     const tag = node.tagName ?? "";
     const p = node.properties ?? {};
     if (tag === "meta" && /^(?:robots|agentready)$/i.test(String(p.name))) {
