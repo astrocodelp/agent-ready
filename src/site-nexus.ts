@@ -43,7 +43,6 @@ export function canReview(config: NexusConfig | null): config is NexusConfig {
 
 const clip = (text: string, length: number) =>
   text.length > length ? text.slice(0, Math.max(0, length - 1)).trimEnd() + "…" : text;
-const yes = (value: boolean) => (value ? "yes" : "no");
 
 /** Deterministic pillars from the crawl. Always produces all three. */
 export function rulePillars({ summaries, findings, signals }: ReviewInput): Pillars {
@@ -57,41 +56,54 @@ export function rulePillars({ summaries, findings, signals }: ReviewInput): Pill
   const actions = offers.filter(offer => offer.action);
   const has = (id: string) => findings.some(finding => finding.id === id);
 
+  const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
   let discover: Pillar;
   if (!entry || entry.status !== "checked") {
     discover = { verdict: "fail", summary: clip("The start page could not be read" + (entry?.reason ? ": " + entry.reason : "."), 200) };
   } else {
-    const good = !entry.noindex && signals.sitemap && structured > 0 && !signals.blockedBots.length;
-    discover = {
-      verdict: good ? "pass" : "partial",
-      summary: clip([
-        `${checked.length} of ${summaries.length} pages readable`,
-        `structured data on ${structured}`,
-        `sitemap ${yes(signals.sitemap)}`,
-        `llms.txt ${yes(signals.llmsTxt)}`,
-        entry.noindex ? "start page is noindex" : "",
-        signals.blockedBots.length ? "AI crawlers blocked: " + signals.blockedBots.join(", ") : "",
-      ].filter(Boolean).join("; ") + ".", 200),
-    };
+    const good = !entry.noindex && signals.sitemap === "found" && structured > 0 && !signals.blockedBots.length;
+    const files = [["sitemap", signals.sitemap], ["llms.txt", signals.llmsTxt]] as const;
+    const named = (state: string) => files.filter(([, value]) => value === state).map(([name]) => name);
+    const present = named("found");
+    const absent = named("absent");
+    const unclear = named("unverified");
+    const sentences = [
+      checked.length === summaries.length
+        ? (checked.length === 1 ? "Your page is readable." : `All ${checked.length} pages are readable.`)
+        : `${checked.length} of ${count(summaries.length, "page")} could be read.`,
+      structured === 0 ? "No structured data was found." : structured < checked.length ? `Structured data is on ${structured} of ${checked.length} pages.` : "",
+      present.length ? `Your ${present.join(" and ")} ${present.length === 1 ? "is" : "are"} in place.` : "",
+      absent.length ? `No ${absent.join(" or ")} was found.` : "",
+      unclear.length ? `We couldn't read your ${unclear.join(" or ")} this time.` : "",
+      entry.noindex ? "The start page asks not to be indexed." : "",
+      signals.blockedBots.length ? "These AI crawlers are blocked: " + signals.blockedBots.join(", ") + "." : "",
+    ];
+    discover = { verdict: good ? "pass" : "partial", summary: clip(sentences.filter(Boolean).join(" "), 200) };
   }
 
   const list: Pillar = !offers.length
-    ? { verdict: "fail", summary: "No products or services with names were found in the pages' structured data." }
+    ? { verdict: "fail", summary: "We found no products or services with names in your pages' structured data." }
     : {
       verdict: priced.length && !has("price-conflict") ? "pass" : "partial",
-      summary: clip(`${offers.length} offers found, ${priced.length} with a price${has("price-conflict") ? "; some prices disagree with the page" : ""}.`, 200),
+      summary: clip((priced.length === offers.length ? (offers.length === 1 ? "Your offer has a price." : `All ${offers.length} offers have a price.`) : `We found ${count(offers.length, "offer")}, and ${priced.length} ${priced.length === 1 ? "has" : "have"} a price.`) +
+        (has("price-conflict") ? " Some prices don't match what the page shows." : ""), 200),
     };
 
   const blockedJourney = has("route-conflict");
+  const linkCount = count(buyLinks.length, "cart or booking link");
   const buy: Pillar = !actions.length && !buyLinks.length
     ? {
       verdict: contactLinks.length ? "partial" : "fail",
-      summary: contactLinks.length ? "Only a contact path was found. No booking, cart or checkout link." : "No booking, cart or checkout link was found.",
+      summary: contactLinks.length ? "We only found a contact link. There is no cart, checkout or booking link." : "No cart, checkout, booking or quote link found.",
     }
-    : {
-      verdict: blockedJourney || !(actions.length || buyLinks.length) ? "partial" : "pass",
-      summary: clip(`${actions.length} offers with a matched action; ${buyLinks.length} cart, checkout or booking links${blockedJourney ? "; some buying links disagree" : ""}.`, 200),
-    };
+    : actions.length && !blockedJourney
+      ? { verdict: "pass", summary: "Agents can reach checkout or booking from your offers." }
+      : {
+        verdict: "partial",
+        summary: clip(blockedJourney
+          ? "Some of your cart or booking links disagree with each other, so agents may not know where to buy."
+          : `We found ${linkCount}, but none are tied to a specific product or price.`, 200),
+      };
   return { discover, list, buy };
 }
 
@@ -125,7 +137,7 @@ export const SYSTEM_PROMPT = [
 ].join(" ");
 
 export function buildPrompt({ entry, summaries, findings, signals }: ReviewInput): string {
-  const head = `SITE ${entry} | robots ${signals.robots} | sitemap ${yes(signals.sitemap)} | llms.txt ${yes(signals.llmsTxt)} | agent-card ${yes(signals.agentCard)}` +
+  const head = `SITE ${entry} | robots ${signals.robots} | sitemap ${signals.sitemap} | llms.txt ${signals.llmsTxt} | agent-card ${signals.agentCard}` +
     (signals.blockedBots.length ? " | robots blocks " + signals.blockedBots.join(",") : "");
   const issues = findings.slice(0, 8).map(f => `ISSUE ${f.id} ${f.severity} pages:${f.urls.length}`);
   let lines: string[] = [];

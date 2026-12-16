@@ -94,8 +94,11 @@ describe("report data", () => {
     const big = { ...report.findings[1], snippet: { ...snippet, code: "x".repeat(5000) } };
     const mail = buildMail("shop.example", fixesOf({ findings: [big] }), "dev@example.com");
     expect(mail.truncated).toBe(true);
-    expect(mail.body.length).toBeLessThanOrEqual(MAIL_LIMIT);
-    expect(mail.body).toContain("Full code is in the attached download");
+    expect(MAIL_LIMIT).toBe(1900);
+    expect(mail.href.length).toBeLessThanOrEqual(1900);
+    expect(mail.body).toContain("Full code is in the attached download (agent-ready-fixes-shop.example.zip).");
+    const symbols = { ...big, snippet: { ...snippet, code: "<🚲>\n&=?#".repeat(900) } };
+    expect(buildMail("shop.example", fixesOf({ findings: [symbols] }), "dev@example.com").href.length).toBeLessThanOrEqual(1900);
     expect(mail.href.startsWith("mailto:dev@example.com?subject=")).toBe(true);
     expect(decodeURIComponent(mail.href)).toContain("Agent Ready fixes for shop.example");
     const small = buildMail("shop.example", fixesOf(report));
@@ -138,9 +141,15 @@ describe("report page", () => {
     send!.enqueue(encoder.encode(event({ type: "progress", checked: 7, total: 21 })));
     await vi.waitFor(() => expect(get("scan-status").textContent).toBe("Checked 7 of 21 pages"));
     expect(get("scan-progress").max).toBe(21);
+    send!.enqueue(encoder.encode(event({ type: "progress", checked: 1, total: 20 })));
+    await vi.waitFor(() => expect(get("scan-progress").max).toBe(20));
     send!.enqueue(encoder.encode(done()));
     send!.close();
     await vi.waitFor(() => expect(get("report").hidden).toBe(false));
+    // The final count replaces "Checked 1 of 20": two pages came back, so the bar is full.
+    expect(get("scan-status").textContent).toBe("Checked 2 pages");
+    expect(get("scan-progress").value).toBe(get("scan-progress").max);
+    expect(get("scan-progress").max).toBe(2);
     expect(calls[0]?.options.body).toBe(JSON.stringify({ url: shop }));
     expect(calls[0]?.options.headers).toMatchObject({ accept: "application/x-ndjson" });
     expect([...get("pillars").querySelectorAll("li")].map((li: any) => li.querySelector("h3").textContent + ":" + li.querySelector(".verdict").textContent))
@@ -179,6 +188,7 @@ describe("report page", () => {
     get("email-form").requestSubmit();
     expect(clicks).toHaveLength(3);
     expect(clicks[1].download).toContain(".zip");
+    expect(clicks[2].href.length).toBeLessThanOrEqual(1900);
     expect(clicks[2].href).toMatch(/^mailto:dev@example.com\?subject=Agent%20Ready%20fixes%20for%20shop.example/);
     expect(doc.body.textContent).toContain("Where to paste:");
   });

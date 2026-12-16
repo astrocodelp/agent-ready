@@ -9,8 +9,9 @@ const LANGUAGE = { html: "HTML", json: "JSON", text: "Text", xml: "XML" };
 const MIME = { html: "text/html", json: "application/json", text: "text/plain", xml: "application/xml" };
 const VERDICT = { pass: "Pass", partial: "Needs work", fail: "Failing" };
 const PILLARS = { discover: "Discover", list: "List", buy: "Buy" };
-export const MAIL_LIMIT = 1800;
-const MAIL_NOTE = "\n\n…\nFull code is in the attached download.";
+// Mail clients and browsers refuse very long mailto links, so the whole href stays under this.
+export const MAIL_LIMIT = 1900;
+const kitName = host => `agent-ready-fixes-${host.toLowerCase().replace(/[^a-z0-9.-]/g, "-").slice(0, 100)}.zip`;
 
 function add(parent, tag, text = "", className) {
   const node = document.createElement(tag);
@@ -118,14 +119,27 @@ function fixText(fix, number) {
   return lines.join("\n");
 }
 
-/** The email: subject and a body cut to about 1,800 characters. */
+/** The email: subject and a body trimmed so the whole encoded mailto link is at most MAIL_LIMIT characters. */
 export function buildMail(host, fixes, email = "") {
   const subject = `Agent Ready fixes for ${host}`;
   const full = [`Here are the fixes from the Agent Ready check of ${host}.`, ...fixes.map((fix, i) => fixText(fix, i + 1))].join("\n\n");
-  const truncated = full.length > MAIL_LIMIT;
-  const body = truncated ? full.slice(0, MAIL_LIMIT - MAIL_NOTE.length).trimEnd() + MAIL_NOTE : full;
   const to = encodeURIComponent(email.replace(/[\s?&#]/g, "")).replace(/%40/g, "@");
-  return { subject, body, truncated, href: `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` };
+  const href = body => `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  if (href(full).length <= MAIL_LIMIT) return { subject, body: full, truncated: false, href: href(full) };
+  const note = `…\n\nFull code is in the attached download (${kitName(host)}).`;
+  const make = length => {
+    let cut = full.slice(0, length).trimEnd();
+    // Never split a surrogate pair: encodeURIComponent throws on a lone half.
+    if (/[\ud800-\udbff]$/.test(cut)) cut = cut.slice(0, -1);
+    return cut + note;
+  };
+  let low = 0, high = full.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (href(make(mid)).length <= MAIL_LIMIT) low = mid; else high = mid - 1;
+  }
+  const body = make(low);
+  return { subject, body, truncated: true, href: href(body) };
 }
 
 /** Files for the ZIP. The report's own bundle wins; otherwise one file per snippet. */
@@ -163,9 +177,8 @@ export function readmeOf(host, report, fixes, files) {
 /** The ZIP as a Blob: README.md followed by the files. */
 export function buildKit(host, report, fixes) {
   const files = filesOf(report, fixes);
-  const slug = host.toLowerCase().replace(/[^a-z0-9.-]/g, "-").slice(0, 100);
   return {
-    name: `agent-ready-fixes-${slug}.zip`,
+    name: kitName(host),
     files,
     blob: makeZip(new Map([["README.md", readmeOf(host, report, fixes, files)], ...files])),
   };
@@ -385,7 +398,16 @@ export function mountSiteScan(deps) {
           status.textContent = checked < total ? `Checked ${checked} of ${total} pages` : "Reading the results…";
         });
         signal.throwIfAborted();
-        status.textContent = "";
+        // The server's total is only an upper bound. Finish on what was actually checked.
+        const count = Array.isArray(report?.pages) ? report.pages.length : 0;
+        if (count) {
+          meter.max = count;
+          meter.value = count;
+          status.textContent = `Checked ${plural(count, "page")}`;
+        } else {
+          meter.value = meter.max;
+          status.textContent = "";
+        }
         showReport(url, report, deps);
       } catch (error) {
         if (signal.aborted) {

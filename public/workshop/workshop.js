@@ -1,4 +1,4 @@
-import { examples, topicAlias, hostOf, isStructured, sourceLabel, priceLabel, searchOffers, makeKit, makeZip, makeMailto, validEmail } from "./core.js";
+import { examples, topicAlias, hostOf, isStructured, sourceLabel, priceLabel, searchOffers, makeKit, makeZip, makeMailto, validEmail, kitFileName } from "./core.js";
 
 const $ = (id) => document.getElementById(id);
 const show = (id, on = true) => $(id).toggleAttribute("hidden", !on);
@@ -96,7 +96,14 @@ function render(page, { example = false, kind = "Product", query = "" } = {}) {
   if (s.sitemap !== undefined) bits.push(`Sitemap: ${s.sitemap ? "found" : "not found"}`);
   $("signals").textContent = bits.join(" · ");
   if (!count) {
-    $("offers").replaceChildren(el("li", "offer-empty", "We couldn't read any products or services from this page. Try the page that lists them, like /shop or /services. If your site loads products with JavaScript, an agent that doesn't run scripts won't see them either."));
+    const empty = el("li", "offer-empty", "We couldn't read any products or services from this page. Try the page that lists them, like /shop or /services. If your site loads products with JavaScript, an agent that doesn't run scripts won't see them either.");
+    const scope = el("p", "offer-empty one-page", "We only read this one page. Products may be loaded by scripts or live on other pages — run a full check on the home page. ");
+    const full = el("a", "", "Run a full check");
+    full.id = "full-check";
+    full.href = `/?url=${encodeURIComponent(page.url || "")}`;
+    scope.append(full);
+    empty.append(scope);
+    $("offers").replaceChildren(empty);
     show("found");
     show("try", false);
     show("kit", false);
@@ -207,7 +214,7 @@ function downloadKit() {
   if (!current?.kit) return false;
   const zip = makeZip(current.kit.files);
   const href = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
-  trigger(href, `agent-ready-kit-${current.kit.host}.zip`);
+  trigger(href, kitFileName(current.kit.host));
   setTimeout(() => URL.revokeObjectURL(href), 10_000);
   return true;
 }

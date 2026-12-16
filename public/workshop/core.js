@@ -212,20 +212,36 @@ export function makeZip(files) {
 // ---- email -----------------------------------------------------------------
 
 export const validEmail = (value) => /^[^\s@,;?&<>]+@[^\s@,;?&<>]+\.[^\s@,;?&<>]{2,}$/.test(value.trim());
-export const SNIPPET_LIMIT = 1800;
+// Mail clients and browsers refuse very long mailto links, so the whole encoded href stays under this.
+export const MAILTO_LIMIT = 1900;
+export const kitFileName = (host) => `agent-ready-fixes-${host}.zip`;
 
 export function makeMailto(email, kit) {
   const code = `${kit.jsonld}\n\n/llms.txt\n${kit.llms}`;
-  const snippet = code.length > SNIPPET_LIMIT ? code.slice(0, SNIPPET_LIMIT) + "\n…\n(full code in the download)" : code;
-  const body = [
-    "Hi,",
-    "",
-    `An AI shopping assistant can't fully read the products and services on ${kit.host}. Could you add this code? It is a starting point: check the prices and links first.`,
-    "",
-    snippet,
-    "",
-    "I will forward the full kit (a zip) separately.",
-  ].join("\r\n");
   const subject = `Make ${kit.host} easier for AI shoppers to read`;
-  return `mailto:${email.trim()}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const href = (snippet) => {
+    const body = [
+      "Hi,",
+      "",
+      `An AI shopping assistant can't fully read the products and services on ${kit.host}. Could you add this code? It is a starting point: check the prices and links first.`,
+      "",
+      snippet,
+      "",
+      "The full kit (a zip) is attached.",
+    ].join("\r\n");
+    return `mailto:${email.trim()}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
+  if (href(code).length <= MAILTO_LIMIT) return href(code);
+  const note = `…\n\nFull code is in the attached download (${kitFileName(kit.host)}).`;
+  const make = (length) => {
+    let cut = code.slice(0, length).trimEnd();
+    if (/[\ud800-\udbff]$/.test(cut)) cut = cut.slice(0, -1); // never split a surrogate pair
+    return cut + "\n" + note;
+  };
+  let low = 0, high = code.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (href(make(mid)).length <= MAILTO_LIMIT) low = mid; else high = mid - 1;
+  }
+  return href(make(low));
 }

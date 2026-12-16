@@ -4,7 +4,7 @@ import type { PageSummary } from "./site-evidence.js";
 import { buildPrompt, parseReview, rulePillars, type Pillars, type ReviewInput } from "./site-nexus.js";
 
 const origin = "https://shop.example";
-const signals: SiteSignals = { robots: "found", sitemap: true, llmsTxt: false, agentCard: false, blockedBots: [] };
+const signals: SiteSignals = { robots: "found", sitemap: "found", llmsTxt: "absent", agentCard: "absent", blockedBots: [] };
 const page = (path: string, extra: Partial<PageSummary> = {}): PageSummary => ({
   url: origin + path, status: "checked", title: "Page " + path, description: "", organization: "", h1: [], h2: [],
   types: [], offers: [], links: [], notes: [], noindex: false, ...extra,
@@ -30,12 +30,32 @@ describe("rule-based pillars", () => {
     }
   });
 
-  it("passes a site that lists priced offers and links to a cart", () => {
-    const home = page("/", { types: ["Organization"], offers: [{ name: "Kit", price: "25", currency: "AED", action: null }],
+  it("passes a site that lists priced offers tied to a cart or booking action", () => {
+    const home = page("/", { types: ["Organization"], offers: [{ name: "Kit", price: "25", currency: "AED", action: "cart" }],
       links: [{ kind: "cart", label: "Cart", href: origin + "/cart" }] });
-    expect(rulePillars(input([home]))).toMatchObject({
-      discover: { verdict: "pass" }, list: { verdict: "pass" }, buy: { verdict: "pass" },
-    });
+    const pillars = rulePillars(input([home]));
+    expect(pillars).toMatchObject({ discover: { verdict: "pass" }, list: { verdict: "pass" }, buy: { verdict: "pass" } });
+    expect(pillars.buy.summary).toBe("Agents can reach checkout or booking from your offers.");
+    expect(pillars.discover.summary).toBe("Your page is readable. Your sitemap is in place. No llms.txt was found.");
+    expect(pillars.list.summary).toBe("Your offer has a price.");
+  });
+
+  it("explains cart links that are not tied to an offer in plain sentences", () => {
+    const links = ["/cart", "/book", "/checkout"].map(path => ({ kind: "cart" as const, label: "Go", href: origin + path }));
+    const pillars = rulePillars(input([page("/", { links })]));
+    expect(pillars.buy).toEqual({ verdict: "partial", summary: "We found 3 cart or booking links, but none are tied to a specific product or price." });
+    expect(rulePillars(input([page("/")])).buy.summary).toBe("No cart, checkout, booking or quote link found.");
+  });
+
+  it("describes discovery in plain English and treats an unverified sitemap as unclear, not missing", () => {
+    const two = [page("/", { types: ["Organization"] }), page("/a", { types: ["Organization"] })];
+    expect(rulePillars(input(two, { signals: { ...signals, llmsTxt: "found" } })).discover)
+      .toEqual({ verdict: "pass", summary: "All 2 pages are readable. Your sitemap and llms.txt are in place." });
+    const unclear = rulePillars(input(two, { signals: { ...signals, sitemap: "unverified" } })).discover;
+    expect(unclear.verdict).toBe("partial");
+    expect(unclear.summary).toContain("We couldn't read your sitemap this time.");
+    expect(unclear.summary).not.toMatch(/No sitemap/);
+    for (const text of Object.values(rulePillars(input(two))).map(item => item.summary)) expect(text).not.toMatch(/;|\byes\b|\bno\b$/);
   });
 
   it("marks partial and fail states from missing prices, conflicts and blocked crawlers", () => {

@@ -11,11 +11,14 @@ export interface SitePage {
   noindex?: boolean;
 }
 
+/** "absent" only when every candidate answered 404/410 (or a non-file page). Errors, timeouts and budget are "unverified". */
+export type ProbeState = "found" | "absent" | "unverified";
+
 export interface SiteSignals {
   robots: "found" | "missing" | "unavailable";
-  sitemap: boolean;
-  llmsTxt: boolean;
-  agentCard: boolean;
+  sitemap: ProbeState;
+  llmsTxt: ProbeState;
+  agentCard: ProbeState;
   blockedBots: string[];
 }
 
@@ -46,6 +49,9 @@ const MAX_SITEMAP = 2 * 1024 * 1024;
 const MAX_METADATA = 512 * 1024;
 const MIN_READ = 16 * 1024;
 const MAX_TOTAL = 48 * 1024 * 1024;
+// Robots, sitemaps and probes have their own budget so page reads can never starve them.
+const META_LIMIT = 14;
+const META_BYTES = 8 * 1024 * 1024;
 const AI_BOTS = ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"];
 const CRAWL_MS = 25_000;
 const timeoutReason = "The scan deadline was reached.";
@@ -76,7 +82,7 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   const result: SiteCrawl = {
     pages: [], more: 0, requests: 0, bytes: 0, cacheSeconds: 600,
     selection: [], attemptedSelection: [], entryIsPublic: entry.pathname === "/",
-    signals: { robots: "missing", sitemap: false, llmsTxt: false, agentCard: false, blockedBots: [] },
+    signals: { robots: "missing", sitemap: "unverified", llmsTxt: "unverified", agentCard: "unverified", blockedBots: [] },
   };
   const notes: string[] = [];
   const truncated = new Map<string, number>();
@@ -91,6 +97,11 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   let pendingLinks: string[] = [];
   let discovered = 0;
   let reserved = 0;
+  let metaRequests = 0;
+  let metaBytes = 0;
+  let metaReserved = 0;
+  let htmlRequests = 0;
+  let htmlBytes = 0;
   let completed = 0;
   const attempted = new Set<string>();
   const repeatable = new Set<string>();
@@ -98,32 +109,41 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   const canonical = new Set<string>();
   const candidates = new Set<string>();
   const progress = () => options.onProgress?.(completed, fixed?.length ?? PAGE_LIMIT);
-  const batchSize = () => Math.min(3, Math.max(1, Math.floor((MAX_TOTAL - result.bytes) / MAX_HTML)));
+  const batchSize = () => Math.min(3, Math.max(1, Math.floor((MAX_TOTAL - META_BYTES - htmlBytes) / MAX_HTML)));
 
-  // Reserve before awaiting the network. Concurrent readers share the same bounds.
+  // Reserve before awaiting the network. Page reads share one budget and
+  // metadata (robots, sitemaps, probes) has a separate reserved one.
   async function get(url: URL, kind: Kind) {
     if (expired()) throw new Skip(timeoutReason, true);
+    const meta = kind !== "html";
     const limit = kind === "html" ? MAX_HTML : kind === "sitemap" ? MAX_SITEMAP : MAX_METADATA;
-    const maxBytes = Math.min(limit, MAX_TOTAL - result.bytes - reserved);
-    if (result.requests >= READ_LIMIT || maxBytes < MIN_READ) throw new Skip("The shared request or byte limit was reached.", true);
+    const room = meta ? META_BYTES - metaBytes - metaReserved : MAX_TOTAL - META_BYTES - htmlBytes - reserved;
+    const maxBytes = Math.min(limit, room);
+    if ((meta ? metaRequests >= META_LIMIT : htmlRequests >= READ_LIMIT) || maxBytes < MIN_READ) {
+      throw new Skip("The shared request or byte limit was reached.", true);
+    }
     result.requests++;
-    reserved += maxBytes;
+    if (meta) { metaRequests++; metaReserved += maxBytes; } else { htmlRequests++; reserved += maxBytes; }
+    const charge = (bytes: number) => {
+      result.bytes += bytes;
+      if (meta) metaBytes += bytes; else htmlBytes += bytes;
+    };
     try {
       const file = await fetcher(url, { accept: accepts[kind], maxBytes, signal });
       const size = file.bytes ?? Buffer.byteLength(file.body);
-      result.bytes += Math.min(maxBytes, size);
+      charge(Math.min(maxBytes, size));
       if (kind === "html") result.cacheSeconds = Math.min(result.cacheSeconds, file.cacheSeconds ?? 600);
       if (expired()) throw new Skip(timeoutReason, true);
       if (file.truncated || size > maxBytes) truncated.set(url.href, maxBytes);
       return file;
     } catch (error) {
       // A broken stream can already have consumed bytes. Charge the full reservation.
-      if (!(error instanceof Skip)) result.bytes += maxBytes;
+      if (!(error instanceof Skip)) charge(maxBytes);
       result.cacheSeconds = 0;
       if (error instanceof Skip) throw error;
       throw new Skip(expired() ? timeoutReason : "The HTTPS request failed or timed out.", true);
     } finally {
-      reserved -= maxBytes;
+      if (meta) metaReserved -= maxBytes; else reserved -= maxBytes;
     }
   }
 
@@ -199,37 +219,65 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     discovered++;
   }
 
+  const retryable = (status: number) => status === 408 || status === 429 || status >= 500;
+  const missing = (status: number) => status === 404 || status === 410;
+
+  /** One metadata read with a single retry for errors, timeouts, 429 and 5xx. */
+  async function readMeta<T extends { status: number }>(run: () => Promise<T>, forget: string[]): Promise<T | undefined> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) forget.forEach(href => visited.delete(href));
+      try {
+        const file = await run();
+        if (!retryable(file.status) || attempt) return file;
+      } catch (error) {
+        if (expired() || (error instanceof Skip && !error.interrupted) || attempt) return undefined;
+      }
+    }
+    return undefined;
+  }
+
   async function maps() {
     const queue = [...policy.maps, new URL("/sitemap.xml", home).href];
     let count = 0;
+    let found = false;
+    let unverified = policy.maps.length === 0 && result.signals.robots === "unavailable";
     while (queue.length && count < 4 && discovered < 2000 && !expired()) {
       const map = queue.shift()!;
       if (visited.has(map)) continue;
       count++;
+      const reply = await readMeta(async () => {
+        const response = await read(new URL(map), "sitemap");
+        return { ...response, status: response.file.status };
+      }, [map]);
+      if (!reply) { unverified = true; continue; }
+      const { file, url } = reply;
+      if (missing(file.status)) continue;
+      if (file.status !== 200) { unverified = true; continue; }
       try {
-        const { file, url } = await read(new URL(map), "sitemap");
-        if (file.status === 404 || file.status === 410) continue;
-        if (file.status !== 200) throw Error();
         const links = sitemapLinks(file.body, url, truncated.has(url.href));
-        if (links.pages.length || links.maps.length) result.signals.sitemap = true;
+        if (links.pages.length || links.maps.length) found = true;
         for (const href of links.pages) consider(href, true);
         queue.unshift(...rankCandidates(links.maps));
       } catch {
-        // Navigation can still supply useful pages if the optional sitemap fails.
-        result.cacheSeconds = 0;
+        // An HTML page at the sitemap address is a missing sitemap; broken XML is unclear.
+        if (!/html/i.test(file.contentType)) unverified = true;
       }
+    }
+    if (queue.length && !found) unverified = true;
+    result.signals.sitemap = found ? "found" : unverified || expired() ? "unverified" : "absent";
+    if (result.signals.sitemap === "unverified") {
+      result.cacheSeconds = 0;
+      notes.push("Couldn't read the sitemap this time.");
     }
   }
 
-  async function probe(path: string, accept: (file: Awaited<ReturnType<typeof get>>) => boolean) {
+  async function probe(path: string, accept: (file: Awaited<ReturnType<typeof get>>) => boolean): Promise<ProbeState> {
     const url = new URL(path, home);
-    if (!policy.allows(url)) return false;
-    try {
-      const file = await get(url, "text");
-      return file.status === 200 && accept(file);
-    } catch {
-      return false;
-    }
+    if (!policy.allows(url)) return "unverified";
+    const file = await readMeta(() => get(url, "text"), []);
+    if (!file) return "unverified";
+    if (file.status === 200) return accept(file) ? "found" : "absent";
+    return missing(file.status) ? "absent" : "unverified";
   }
 
   async function probes() {
@@ -237,12 +285,13 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     const card = (file: { body: string }) => {
       try { const data = JSON.parse(file.body); return !!data && typeof data === "object"; } catch { return false; }
     };
-    const [llms, agent] = await Promise.all([
-      probe("/llms.txt", text),
-      probe("/.well-known/agent-card.json", card),
-    ]);
+    const llms = await probe("/llms.txt", text);
+    const agent = await probe("/.well-known/agent-card.json", card);
     result.signals.llmsTxt = llms;
     result.signals.agentCard = agent;
+    if (llms === "unverified") notes.push("Couldn't read llms.txt this time.");
+    if (agent === "unverified") notes.push("Couldn't check for an agent card this time.");
+    if (llms === "unverified" || agent === "unverified") result.cacheSeconds = 0;
   }
 
   async function check(url: URL, initial = false): Promise<SitePage> {
@@ -295,6 +344,7 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
 
   if (fixed) {
     // Recheck only the stored selection, regardless of new links or a different start page.
+    await maps();
     await probes();
     for (let i = 0; i < fixed.length;) {
       const batch = fixed.slice(i, i + batchSize());
@@ -304,11 +354,10 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   } else {
     result.pages.push(await check(new URL(entry.pathname, home), true));
     const needHome = entry.pathname !== "/" && !visited.has(home.href) && !attempted.has(home.href);
-    await Promise.all([
-      probes(),
-      needHome ? check(home).then(page => result.pages.push(page)) : undefined,
-      maps(),
-    ]);
+    // Metadata first and one at a time, so it cannot be starved or time out behind page reads.
+    await maps();
+    await probes();
+    if (needHome) result.pages.push(await check(home));
     if (result.entryIsPublic) for (const href of pendingLinks) consider(href);
     const sampled: string[] = [];
     while (result.pages.length < PAGE_LIMIT && !expired()) {

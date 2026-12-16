@@ -27,9 +27,9 @@ function businessName(summaries: PageSummary[], origin: string) {
   return title || new URL(origin).hostname.replace(/^www\./, "");
 }
 
-function offersOf(page: PageSummary) {
+function offersOf(page: PageSummary, fallback = "Product") {
   return page.offers.length ? page.offers.slice(0, 5) : [{
-    name: page.h1[0] || page.title || "TODO: product or service name", price: null, currency: null, action: null,
+    name: page.h1[0] || page.title || fallback, price: null, currency: null, action: null,
   }];
 }
 
@@ -42,18 +42,17 @@ const generators: Record<Kind, (context: Context, page: PageSummary) => SiteSnip
       name,
       url: origin + "/",
       ...entry.description ? { description: entry.description } : {},
-      logo: "TODO: https://" + new URL(origin).hostname + "/logo.png",
-      sameAs: ["TODO: your social profile URL"],
     });
     return {
       file: "organization.json", lang: "json", code,
-      where: `Paste inside <head> on ${entry.url} as <script type="application/ld+json">…</script>.`,
+      where: `Paste inside <head> on ${entry.url} as <script type="application/ld+json">…</script>. Add logo and sameAs if you have them.`,
     };
   },
 
   product({ name }, page) {
     const type = /\/services?\//i.test(new URL(page.url).pathname) ? "Service" : "Product";
-    const graph = offersOf(page).map(item => ({
+    const missing = new Set<string>();
+    const graph = offersOf(page, name).map(item => ({
       "@type": type,
       name: item.name,
       url: page.url,
@@ -61,8 +60,8 @@ const generators: Record<Kind, (context: Context, page: PageSummary) => SiteSnip
         "@type": "Offer",
         "@id": page.url + "#" + (slug(item.name) || "offer"),
         url: page.url,
-        price: item.price ?? "TODO: price, for example 49.00",
-        priceCurrency: item.currency ?? "TODO: ISO currency code, for example USD",
+        ...item.price ? { price: item.price } : (missing.add("price"), {}),
+        ...item.price && item.currency ? { priceCurrency: item.currency } : (item.price && missing.add("priceCurrency"), {}),
         availability: "https://schema.org/InStock",
         seller: { "@type": "Organization", name },
       },
@@ -70,7 +69,7 @@ const generators: Record<Kind, (context: Context, page: PageSummary) => SiteSnip
     return {
       file: `jsonld/${pageSlug(page.url)}.json`, lang: "json",
       code: json({ "@context": "https://schema.org", "@graph": graph }),
-      where: `Paste inside <head> on ${page.url} as <script type="application/ld+json">…</script>. Show the same name and price in the visible page.`,
+      where: `Paste inside <head> on ${page.url} as <script type="application/ld+json">…</script>. Show the same name and price in the visible page.${missing.size ? ` Add ${[...missing].join(" and ")} if you know ${missing.size > 1 ? "them" : "it"}.` : ""}`,
     };
   },
 
@@ -189,8 +188,8 @@ export function addSnippets(input: {
   const findings = [...input.findings];
   const site = (id: keyof typeof siteRules, evidence: string) =>
     findings.push({ id, ...siteRules[id], urls: [entry.url], evidence: [evidence] });
-  if (!signals.llmsTxt) site("llms-txt", "No readable /llms.txt was found.");
-  if (!signals.sitemap) site("sitemap", "No readable sitemap was found in robots.txt or at /sitemap.xml.");
+  if (signals.llmsTxt === "absent") site("llms-txt", "No readable /llms.txt was found.");
+  if (signals.sitemap === "absent") site("sitemap", "No readable sitemap was found in robots.txt or at /sitemap.xml.");
   if (signals.blockedBots.length) site("robots-ai", "robots.txt blocks: " + signals.blockedBots.join(", ") + ".");
   findings.sort((a, b) => rank[a.severity] - rank[b.severity]);
 

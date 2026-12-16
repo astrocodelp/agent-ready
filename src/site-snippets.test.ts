@@ -5,7 +5,7 @@ import type { AiFix } from "./site-nexus.js";
 import { addSnippets } from "./site-snippets.js";
 
 const origin = "https://bikes.example";
-const signals: SiteSignals = { robots: "found", sitemap: false, llmsTxt: false, agentCard: false, blockedBots: ["GPTBot", "ClaudeBot"] };
+const signals: SiteSignals = { robots: "found", sitemap: "absent", llmsTxt: "absent", agentCard: "absent", blockedBots: ["GPTBot", "ClaudeBot"] };
 const home: PageSummary = {
   url: origin + "/", status: "checked", title: "Spoke & Wheel | Bike repairs", description: "Repairs and tune-ups in Dubai.",
   organization: "Spoke & Wheel", h1: ["Spoke & Wheel"], h2: [], types: ["Organization"], offers: [], links: [], notes: [], noindex: false,
@@ -28,11 +28,14 @@ describe("deterministic fix snippets", () => {
     expect(snippet).toMatchObject({ file: "organization.json", lang: "json" });
     const data = JSON.parse(snippet.code);
     expect(data).toMatchObject({ "@type": "Organization", name: "Spoke & Wheel", url: origin + "/", description: "Repairs and tune-ups in Dubai." });
-    expect(JSON.stringify(data)).toContain("TODO:");
+    expect(snippet.code).not.toContain("TODO");
+    expect(data).not.toHaveProperty("logo");
+    expect(data).not.toHaveProperty("sameAs");
     expect(snippet.where).toContain(home.url);
+    expect(snippet.where).toContain("Add logo and sameAs if you have them.");
   });
 
-  it("builds Product or Service Offer JSON-LD with detected prices and TODO placeholders only where unknown", () => {
+  it("builds Product or Service Offer JSON-LD with detected prices and no placeholders where unknown", () => {
     const { findings, bundle } = run([finding("offer", [tuneup.url, kit.url])]);
     const data = JSON.parse(findings.find(f => f.id === "offer")!.snippet!.code);
     const item = data["@graph"][0];
@@ -41,8 +44,15 @@ describe("deterministic fix snippets", () => {
     const files = bundle.filter(file => file.file.startsWith("jsonld/"));
     expect(files.map(file => file.file)).toEqual(["jsonld/services-tune-up.json", "jsonld/products-kit.json"]);
     const unknown = JSON.parse(files[1]!.code)["@graph"][0].offers;
-    expect(unknown.price).toMatch(/^TODO:/);
-    for (const file of files) expect(() => JSON.parse(file.code)).not.toThrow();
+    expect(unknown).not.toHaveProperty("price");
+    expect(unknown).not.toHaveProperty("priceCurrency");
+    expect(findings.find(f => f.id === "offer")!.snippet!.where).toBeDefined();
+    for (const file of files) {
+      expect(() => JSON.parse(file.code)).not.toThrow();
+      expect(file.code).not.toContain("TODO");
+    }
+    const bare = run([finding("offer", [])]);
+    for (const snippet of bare.bundle.filter(file => file.lang === "json")) expect(snippet.code).not.toContain("TODO");
   });
 
   it("adds a booking link hint that reuses the page's real link and offer name", () => {
@@ -70,9 +80,19 @@ describe("deterministic fix snippets", () => {
   it("omits site-level findings when the site already provides them", () => {
     const { findings } = addSnippets({
       entry: origin + "/", summaries: [home], findings: [], fixes: [],
-      signals: { ...signals, sitemap: true, llmsTxt: true, blockedBots: [] },
+      signals: { ...signals, sitemap: "found", llmsTxt: "found", blockedBots: [] },
     });
     expect(findings).toEqual([]);
+  });
+
+  it("never reports a missing sitemap, llms.txt or snippet when the read was merely unverified", () => {
+    const result = addSnippets({
+      entry: origin + "/", summaries: [home], findings: [], fixes: [],
+      signals: { ...signals, sitemap: "unverified", llmsTxt: "unverified", agentCard: "unverified", blockedBots: [] },
+    });
+    expect(result.findings).toEqual([]);
+    expect(result.bundle.map(file => file.file)).not.toContain("sitemap.xml");
+    expect(result.bundle.map(file => file.file)).not.toContain("llms.txt");
   });
 
   it("maps model fixes to the closest snippet kind without letting the model write code", () => {

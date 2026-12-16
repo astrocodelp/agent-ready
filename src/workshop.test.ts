@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { crc32 as nodeCrc32 } from "node:zlib";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { examples, makeKit, makeMailto, makeZip, searchOffers, SNIPPET_LIMIT } from "../public/workshop/core.js";
+import { examples, makeKit, makeMailto, makeZip, MAILTO_LIMIT, searchOffers } from "../public/workshop/core.js";
 
 const html = readFileSync(new URL("../public/workshop/index.html", import.meta.url), "utf8");
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
@@ -112,6 +112,8 @@ describe("workshop page", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/page?url=https%3A%2F%2Fa.example", expect.anything());
     expect(document.getElementById("found-title")!.textContent).toBe("No offers found on a.example");
     expect($("kit").hidden).toBe(true);
+    expect($("offers").textContent).toContain("We only read this one page. Products may be loaded by scripts or live on other pages — run a full check on the home page.");
+    expect(document.querySelector<HTMLAnchorElement>("#full-check")!.getAttribute("href")).toBe("/?url=https%3A%2F%2Fa.example%2F");
   });
 
   it("splits a customer search into returned and missed offers", async () => {
@@ -182,6 +184,7 @@ describe("workshop page", () => {
     const links = click.mock.contexts.map((a) => (a as HTMLAnchorElement).href);
     expect(links[1]).toBe("blob:kit");
     expect(links[2]).toMatch(/^mailto:dev@company\.com\?subject=/);
+    expect(links[2]!.length).toBeLessThanOrEqual(1900);
   });
 });
 
@@ -243,9 +246,11 @@ describe("core", () => {
     const big = { ...examples.gift.page, offers: Array.from({ length: 40 }, (_, i) => ({ ...examples.gift.page.offers[0]!, name: `Box ${i}` })) };
     const mail = makeMailto("dev@company.com", makeKit(big));
     const body = decodeURIComponent(mail.split("&body=")[1]!);
-    expect(body).toContain("(full code in the download)");
-    expect(body.length).toBeLessThan(SNIPPET_LIMIT + 600);
+    expect(mail.length).toBeLessThanOrEqual(1900);
+    expect(MAILTO_LIMIT).toBe(1900);
+    expect(body).toContain("Full code is in the attached download (agent-ready-fixes-" + makeKit(big).host + ".zip).");
+    expect(() => makeMailto("dev@company.com", makeKit({ ...big, offers: big.offers.map((o) => ({ ...o, name: "🚲".repeat(60) })) }))).not.toThrow();
     const small = { ...examples.bike.page, offers: examples.bike.page.offers.slice(0, 1) };
-    expect(makeMailto("dev@company.com", makeKit(small))).not.toContain("full%20code");
+    expect(makeMailto("dev@company.com", makeKit(small))).not.toContain("attached%20download");
   });
 });

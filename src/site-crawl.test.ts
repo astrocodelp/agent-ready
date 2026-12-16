@@ -91,7 +91,7 @@ describe("free site sample", () => {
       const file = await fetcher(url, opts);
       return file.status === 200 ? { ...file, body: file.body.padEnd(4_800_000) } : file;
     } });
-    expect(limits.slice(0, 3)).toEqual([512 * 1024, large, 512 * 1024]);
+    expect(limits.slice(0, 3)).toEqual([512 * 1024, large, 2 * 1024 * 1024]);
     expect(result.pages).toHaveLength(20);
     expect(result.bytes).toBeLessThanOrEqual(48 * 1024 * 1024);
     expect(result.bytes).toBeGreaterThan(40 * 1024 * 1024);
@@ -104,10 +104,10 @@ describe("free site sample", () => {
     const selection = [home, origin + "/products/kept"];
     const result = await crawlSite(origin + "/products/new", { signal, selection, fetcher });
     expect(result.selection).toEqual(selection);
-    expect(calls).toEqual([origin + "/robots.txt", origin + "/llms.txt", origin + "/.well-known/agent-card.json", ...selection]);
+    expect(calls).toEqual([origin + "/robots.txt", origin + "/sitemap.xml", origin + "/llms.txt", origin + "/.well-known/agent-card.json", ...selection]);
     for (const bad of [[], [home, "https://elsewhere.example/"], Array(21).fill(home), [origin + "/checkout"]])
       await expect(crawlSite(home, { signal, selection: bad, fetcher })).rejects.toThrow();
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(6);
   });
 
   it("honors canonical links and keeps duplicate targets out of the stored sample", async () => {
@@ -160,7 +160,7 @@ describe("public URL and crawl policies", () => {
         '<a href="/newsfeed" rel="nofollow">More</a><a href="/hidden" hidden>Hidden</a>'),
     });
     const result = await crawlSite(home, { signal, fetcher });
-    expect(calls).toEqual([origin + "/robots.txt", home, origin + "/llms.txt", origin + "/.well-known/agent-card.json", origin + "/sitemap.xml"]);
+    expect(calls).toEqual([origin + "/robots.txt", home, origin + "/sitemap.xml", origin + "/llms.txt", origin + "/.well-known/agent-card.json"]);
     expect(result.selection).toEqual([home]);
   });
 
@@ -287,9 +287,17 @@ describe("public URL and crawl policies", () => {
       "/.well-known/agent-card.json": { body: "{\"name\":\"Shop\"}", contentType: "application/json" },
     });
     const result = await crawlSite(home, { signal, fetcher });
-    expect(result.signals).toMatchObject({ llmsTxt: true, agentCard: true, sitemap: false });
+    expect(result.signals).toMatchObject({ llmsTxt: "found", agentCard: "found", sitemap: "absent" });
     const html404 = fake({ "/": html("<h1>Home</h1>"), "/llms.txt": html("<h1>Not found</h1>"), "/.well-known/agent-card.json": html("<h1>x</h1>") });
-    expect((await crawlSite(home, { signal, fetcher: html404.fetcher })).signals).toMatchObject({ llmsTxt: false, agentCard: false });
+    expect((await crawlSite(home, { signal, fetcher: html404.fetcher })).signals).toMatchObject({ llmsTxt: "absent", agentCard: "absent" });
+  });
+
+  it("reports unreadable llms.txt and agent card probes as unverified, never absent", async () => {
+    const { fetcher } = fake({ "/": html("<h1>Home</h1>"), "/llms.txt": { status: 503 }, "/.well-known/agent-card.json": { status: 403 } });
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(result.signals).toMatchObject({ llmsTxt: "unverified", agentCard: "unverified" });
+    expect(result.pages[0]?.notes).toEqual(expect.arrayContaining(["Couldn't read llms.txt this time."]));
+    expect(result.cacheSeconds).toBe(0);
   });
 
   it("permits one initial www alias, checks its own policy and blocks later origin changes", async () => {
@@ -346,6 +354,62 @@ describe("public URL and crawl policies", () => {
 });
 
 describe("sitemaps and limits", () => {
+  const sitemap = html("<urlset><url><loc>/products/a</loc></url></urlset>");
+  const flaky = (first: Partial<FetchResult> | "throw", rest = sitemap) => {
+    let hits = 0;
+    const base = fake({ "/": html(link("/products/a")), "/sitemap.xml": rest }, html("<p>Item</p>"));
+    const fetcher: Fetcher = async (url, opts) => {
+      if (url.pathname === "/sitemap.xml" && !hits++ && first === "throw") throw Error("reset");
+      if (url.pathname === "/sitemap.xml" && hits === 1 && first !== "throw") return { status: 200, body: "", contentType: "text/html", privateResponse: false, ...first };
+      return base.fetcher(url, opts);
+    };
+    return { fetcher, hits: () => hits };
+  };
+
+  it("retries a flaky sitemap once and still reports it as found", async () => {
+    for (const first of ["throw", { status: 503 }, { status: 429 }] as const) {
+      const { fetcher, hits } = flaky(first);
+      const result = await crawlSite(home, { signal, fetcher });
+      expect(result.signals.sitemap).toBe("found");
+      expect(hits()).toBe(2);
+    }
+  });
+
+  it("marks a sitemap that keeps failing as unverified, with a page note and no cache", async () => {
+    for (const bad of [{ status: 503 }, { status: 403 }, { status: 200, body: "<urlset", contentType: "application/xml" }]) {
+      const { fetcher } = fake({ "/": html("<h1>Home</h1>"), "/sitemap.xml": bad });
+      const result = await crawlSite(home, { signal, fetcher });
+      expect(result.signals.sitemap).toBe("unverified");
+      expect(result.pages[0]?.notes).toContain("Couldn't read the sitemap this time.");
+      expect(result.cacheSeconds).toBe(0);
+    }
+    const timeout: Fetcher = async url => {
+      if (url.pathname === "/sitemap.xml") throw Error("timeout");
+      return { status: url.pathname === "/" ? 200 : 404, body: "<h1>Home</h1>", contentType: "text/html", privateResponse: false };
+    };
+    expect((await crawlSite(home, { signal, fetcher: timeout })).signals.sitemap).toBe("unverified");
+  });
+
+  it("calls the sitemap absent only when every candidate is 404 or 410 and robots listed none", async () => {
+    const gone = fake({ "/": html("<h1>Home</h1>"), "/sitemap.xml": { status: 410 } });
+    expect((await crawlSite(home, { signal, fetcher: gone.fetcher })).signals.sitemap).toBe("absent");
+    const listed = fake({
+      "/": html("<h1>Home</h1>"),
+      "/robots.txt": robots("Sitemap: " + origin + "/map.xml"),
+      "/map.xml": { status: 503 },
+    });
+    expect((await crawlSite(home, { signal, fetcher: listed.fetcher })).signals.sitemap).toBe("unverified");
+    const noRobots = fake({ "/": html("<h1>Home</h1>"), "/robots.txt": { status: 500 } });
+    expect((await crawlSite(home, { signal, fetcher: noRobots.fetcher })).signals.sitemap).toBe("unverified");
+  });
+
+  it("reads robots, sitemap and probes before any further page and keeps them out of the page budget", async () => {
+    const { fetcher, calls } = fake({ "/": html(catalog(25)) }, html("<p>Item</p>"));
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(calls.slice(0, 5)).toEqual(["/robots.txt", "/", "/sitemap.xml", "/llms.txt", "/.well-known/agent-card.json"].map(path => origin + path));
+    expect(result.signals.sitemap).toBe("absent");
+  });
+
   it("reads only same-origin URL entries from a bounded sitemap index", async () => {
     const { fetcher, calls } = fake({
       "/": html("<h1>Home</h1>"),
@@ -380,8 +444,9 @@ describe("sitemaps and limits", () => {
     }
     const { fetcher, calls, peak } = fake(files, html("<h1>Final</h1>"));
     const result = await crawlSite(home, { signal, fetcher });
-    expect(result.requests).toBe(40);
-    expect(calls).toHaveLength(40);
+    // 40 page reads share one budget; robots, sitemap, llms.txt and the agent card are reserved separately.
+    expect(result.requests).toBe(44);
+    expect(calls).toHaveLength(44);
     expect(peak()).toBeLessThanOrEqual(3);
     expect(result.cacheSeconds).toBe(0);
     expect(result.bytes).toBeLessThanOrEqual(48 * 1024 * 1024);
