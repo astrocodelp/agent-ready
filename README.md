@@ -1,6 +1,18 @@
 # Agent Ready
 
-Agent Ready checks whether AI agents can discover a website, list its products or services with prices, and buy from it. Enter a public HTTPS site and get a report with three verdicts (Discover, List, Buy), a prioritized list of fixes and ready-to-paste code for each fix.
+**Find and fix what AI agents miss.** Agent Ready helps website owners see whether AI assistants can find their business, read its offers and prices, and reach a purchase page. It gives developers downloadable fixes backed by evidence from the pages it checked.
+
+[Try the live demo](https://agent-ready-phi-one.vercel.app/) · [Open the workshop](https://agent-ready-phi-one.vercel.app/workshop/)
+
+### Try one finding
+
+Scan `https://stellarfirm.ai`, open a finding and look at the affected URLs and evidence. Choose **Download all fixes** to get the ZIP you can hand to a developer. The scan inspects buying links; it does not place an order or modify the site.
+
+For a repeatable, offline price fix, run `npm run build && node demo/price-fix/verify.mjs` after installing dependencies. The fixture shows a missing price before and the same EUR 25 price in the page and structured data after. It does not use a model or test checkout.
+
+### Buildathon changes
+
+The project builds on an earlier Agent Ready prototype. During the event we added [the 20-page scan and Nexus-backed review](https://github.com/astrocodelp/agent-ready/pull/5), [crawl coverage updates](https://github.com/astrocodelp/agent-ready/pull/7), and [source-backed findings with ready-to-paste fixes](https://github.com/astrocodelp/agent-ready/pull/8). Nexus can review and explain findings from the scan at runtime; the rules-only fallback works without a model key.
 
 - **Home (`/`)** runs the site check and renders the report. Fixes come with code snippets you can copy, download as a ZIP or email to a developer.
 - **Workshop (`/workshop/`)** reads one page, lists the offers an agent could extract, simulates a customer search and produces a developer kit (JSON-LD and `llms.txt`).
