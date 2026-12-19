@@ -3,3 +3,8 @@ Copyright 2026 Vasileios Drosatos / Astro Code
 
 src/core/ is from StellarFirm Tools (https://github.com/astrocodelp/stellarfirm-tools),
 Copyright 2026 Vasileios Drosatos / Astro Code, licensed under the Apache License 2.0.
+
+The AI crawler roles, key-path robots checks, sitemap date check, raw-HTML text check and
+canonical check in src/site-crawl.ts, src/site-evidence.ts and src/site-snippets.ts are adapted
+from OpenAEO (https://github.com/wespreadjam/openaeo), Copyright (c) 2026 openaeo contributors,
+licensed under the MIT License.

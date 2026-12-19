@@ -170,9 +170,19 @@ const siteRules = {
     retest: "Open /sitemap.xml and confirm each public page appears once.",
   },
   "robots-ai": {
-    category: "discovery", severity: "high", title: "robots.txt blocks AI crawlers",
-    fix: "Allow the AI crawlers you want to be found by, or accept that those assistants cannot read the site.",
-    retest: "Open /robots.txt and confirm the crawlers are no longer disallowed.",
+    category: "discovery", severity: "high", title: "robots.txt blocks AI answer engines",
+    fix: "Allow these crawlers. They fetch pages when ChatGPT, Claude, Perplexity, Gemini, Copilot or Google AI answer a buyer’s question, so a block means those answers can’t read or cite the site.",
+    retest: "Open /robots.txt and confirm the crawlers are no longer disallowed on the listed paths.",
+  },
+  "robots-training": {
+    category: "discovery", severity: "low", title: "robots.txt blocks AI training crawlers",
+    fix: "This is a choice, not an error. Blocking training-only crawlers doesn’t stop answer engines from citing the site. Keep the block if you want it, and keep the search and user crawlers allowed.",
+    retest: "Open /robots.txt and confirm the training rules are the ones you chose.",
+  },
+  "sitemap-dates": {
+    category: "discovery", severity: "low", title: "Sitemap dates don’t show what changed",
+    fix: "Set <lastmod> on each sitemap URL to the date its content last changed. Missing or identical dates give search and AI engines no signal about fresh pages.",
+    retest: "Open the sitemap and check that updated pages carry recent, different dates.",
   },
 } satisfies Record<string, Omit<SiteFinding, "id" | "urls" | "evidence">>;
 
@@ -204,7 +214,19 @@ export function addSnippets(input: {
     findings.push({ id, ...siteRules[id], urls: [entry.url], evidence: [evidence] });
   if (signals.llmsTxt === "absent") site("llms-txt", "No readable /llms.txt was found.");
   if (signals.sitemap === "absent") site("sitemap", "No readable sitemap was found in robots.txt or at /sitemap.xml.");
-  if (signals.blockedBots.length) site("robots-ai", "robots.txt blocks: " + signals.blockedBots.join(", ") + ".");
+  const where = (bot: string) => {
+    const paths = signals.blockedPaths?.[bot];
+    return paths?.length ? `${bot} (${paths.join(", ")})` : bot;
+  };
+  if (signals.blockedBots.length) site("robots-ai", "robots.txt blocks: " + signals.blockedBots.map(where).join(", ") + ".");
+  const training = signals.blockedTrainingBots ?? [];
+  if (training.length) site("robots-training", "robots.txt blocks: " + training.map(where).join(", ") + ".");
+  const dates = signals.sitemapDates;
+  if (dates && dates.urls) {
+    if (!dates.dated) site("sitemap-dates", `None of the ${dates.urls} sitemap URLs read has a last-modified date.`);
+    else if (dates.distinct === 1 && dates.dated > 20)
+      site("sitemap-dates", `All ${dates.dated} dated sitemap URLs share the same last-modified date, ${dates.newest}.`);
+  }
   findings.sort((a, b) => rank[a.severity] - rank[b.severity]);
 
   for (const finding of findings) {

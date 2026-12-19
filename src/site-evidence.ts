@@ -101,6 +101,16 @@ const rules = {
     fix: "Link the applicable terms next to the offer and use the same public URL in termsOfService.",
     retest: "Read the linked terms and verify they apply to this item, then recheck the link.",
   },
+  "thin-html": {
+    category: "discovery", severity: "medium", title: "Page is nearly empty without JavaScript",
+    fix: "Most AI crawlers don’t run JavaScript. Render the page’s text, prices and links on the server or as static HTML.",
+    retest: "Fetch the page without JavaScript, for example with curl, and confirm the main text and prices are in the HTML.",
+  },
+  "canonical-elsewhere": {
+    category: "discovery", severity: "low", title: "Canonical points to a different page",
+    fix: "Set rel=canonical to the page’s own address unless it really duplicates the other page. A wrong canonical tells search and AI engines to use the other page instead.",
+    retest: "View the page source and confirm the canonical link matches the page address.",
+  },
   scope: {
     category: "catalog", severity: "low", title: "What’s included in the price?",
     fix: "Describe what the buyer receives in the visible listing and use the same description in the structured item.",
@@ -109,7 +119,10 @@ const rules = {
 } satisfies Record<string, Omit<SiteFinding, "id" | "urls" | "evidence">>;
 
 type Rule = keyof typeof rules;
-type Source = { url: string; html?: string; reason?: string; notes?: string[]; noindex?: boolean };
+type Source = {
+  url: string; html?: string; reason?: string; notes?: string[]; noindex?: boolean;
+  thinText?: number; canonicalElsewhere?: string;
+};
 const rank = { high: 0, medium: 1, low: 2 };
 const catalogPath = /\/(?:products?|services?|offers?|plans?|items?|shop|store|catalog|pricing|prices|p)(?:[/.-]|$)/i;
 const itemPath = /\/(?:products?|services?|offers?|plans?|items?|p)\/[^/]+\/?$/i;
@@ -174,7 +187,7 @@ export function analyzeSite(inputs: Source[], deadline = Date.now() + 8_000) {
   const sources: string[] = [];
   const grouped = new Map<Rule, SiteFinding>();
   const seen = new Set<string>();
-  for (const { url, html, reason, notes: crawlNotes = [], noindex = false } of inputs.slice(0, 20)) {
+  for (const { url, html, reason, notes: crawlNotes = [], noindex = false, thinText, canonicalElsewhere } of inputs.slice(0, 20)) {
     const address = checkedUrl(url);
     if (seen.has(address.href)) continue;
     seen.add(address.href);
@@ -208,6 +221,13 @@ export function analyzeSite(inputs: Source[], deadline = Date.now() + 8_000) {
       page.reason = audit.skipped;
       summary.reason = page.reason;
       continue;
+    }
+    if (thinText !== undefined)
+      notes.set("thin-html", `Only ${thinText} characters of readable text in the HTML before JavaScript runs.`);
+    if (canonicalElsewhere) {
+      let target = canonicalElsewhere;
+      try { const parsed = new URL(target); target = parsed.origin + parsed.pathname; } catch { /* keep as read */ }
+      notes.set("canonical-elsewhere", "rel=canonical names " + target.slice(0, 200) + ".");
     }
     if (audit.evidenceHash) sources.push(audit.evidenceHash);
     page.status = "checked";

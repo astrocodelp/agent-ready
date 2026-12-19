@@ -134,4 +134,21 @@ describe("deterministic fix snippets", () => {
     const result = addSnippets({ entry: origin + "/", summaries: [skipped], findings: [], signals, fixes: [] });
     expect(result).toEqual({ findings: [], fixes: [], bundle: [] });
   });
+
+  it("reports answer and training crawler blocks separately, with paths, and flags meaningless sitemap dates", () => {
+    const flagged = addSnippets({
+      entry: origin + "/", summaries: [home], findings: [], fixes: [],
+      signals: {
+        ...signals, sitemap: "found", blockedBots: ["OAI-SearchBot"], blockedTrainingBots: ["GPTBot"],
+        blockedPaths: { "OAI-SearchBot": ["/pricing"], GPTBot: ["/"] },
+        sitemapDates: { urls: 40, dated: 40, distinct: 1, newest: "2026-01-02" },
+      },
+    }).findings;
+    const byId = (id: string) => flagged.find(item => item.id === id);
+    expect(byId("robots-ai")).toMatchObject({ severity: "high", evidence: ["robots.txt blocks: OAI-SearchBot (/pricing)."] });
+    expect(byId("robots-training")).toMatchObject({ severity: "low", evidence: ["robots.txt blocks: GPTBot (/)."] });
+    expect(byId("sitemap-dates")?.evidence[0]).toContain("same last-modified date, 2026-01-02");
+    expect(byId("robots-ai")?.snippet?.code).toContain("User-agent: OAI-SearchBot");
+    expect(byId("robots-ai")?.snippet?.code).not.toContain("GPTBot");
+  });
 });

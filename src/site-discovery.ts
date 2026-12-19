@@ -131,8 +131,8 @@ export function robotPolicy(text: string, origin: URL) {
       try { path = decodeURI(path); } catch { /* match the raw path */ }
       return rules.find(rule => rule.matches(path))?.allow ?? true;
     },
-    blocks(agent: string) {
-      return rulesFor(agent.toLowerCase()).find(rule => rule.matches("/"))?.allow === false;
+    blocks(agent: string, path = "/") {
+      return rulesFor(agent.toLowerCase()).find(rule => rule.matches(path))?.allow === false;
     },
   };
 }
@@ -143,6 +143,7 @@ export function sitemapLinks(body: string, base: URL, partial = false) {
   const stack: string[] = [];
   const maps = new Set<string>();
   const pages = new Set<string>();
+  const lastmods: string[] = [];
   let root = "";
   let complete = false;
   let text = "";
@@ -165,6 +166,10 @@ export function sitemapLinks(body: string, base: URL, partial = false) {
         const url = local(text.trim(), base, "sitemap");
         if (url) maps.add(url.href);
       }
+    } else if (stack.length === 3 && stack[0] === "urlset" && stack[1] === "url" && stack[2] === "lastmod" &&
+        lastmods.length < 500) {
+      const date = /^\d{4}-\d{2}-\d{2}/.exec(text.trim())?.[0];
+      if (date) lastmods.push(date);
     }
     stack.pop();
     text = "";
@@ -178,6 +183,7 @@ export function sitemapLinks(body: string, base: URL, partial = false) {
   return {
     maps: [...maps],
     pages: [...pages],
+    lastmods,
     // A valid sitemap can be empty or contain only URLs this crawl may not
     // fetch. Its existence is still verified, so it must not be called absent.
     valid: complete && (root === "urlset" || root === "sitemapindex"),

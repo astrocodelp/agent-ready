@@ -220,9 +220,28 @@ describe("public URL and crawl policies", () => {
     expect(calls).not.toContain(home);
   });
 
-  it("reports which AI crawlers robots.txt blocks", async () => {
-    const { fetcher } = fake({ "/robots.txt": robots("User-agent: GPTBot\nDisallow: /\nUser-agent: ClaudeBot\nDisallow: /private\nUser-agent: *\nAllow: /") }, html("<h1>Open</h1>"));
-    expect((await crawlSite(home, { signal, fetcher })).signals.blockedBots).toEqual(["GPTBot"]);
+  it("separates blocked answer crawlers from blocked training crawlers and checks key paths", async () => {
+    const { fetcher } = fake({ "/robots.txt": robots(
+      "User-agent: GPTBot\nDisallow: /\nUser-agent: ClaudeBot\nDisallow: /private\n" +
+      "User-agent: OAI-SearchBot\nDisallow: /pricing\nUser-agent: *\nAllow: /") }, html("<h1>Open</h1>"));
+    const { signals } = await crawlSite(home, { signal, fetcher });
+    expect(signals.blockedBots).toEqual(["OAI-SearchBot"]);
+    expect(signals.blockedTrainingBots).toEqual(["GPTBot"]);
+    expect(signals.blockedPaths).toEqual({ "OAI-SearchBot": ["/pricing"], GPTBot: ["/", "/pricing", "/blog/", "/docs/"] });
+  });
+
+  it("records sitemap dates, near-empty raw HTML and canonicals that name another page", async () => {
+    const urls = ["/a", "/b", "/c"].map(path => `<url><loc>${origin}${path}</loc><lastmod>2026-01-02T00:00:00Z</lastmod></url>`);
+    const { fetcher } = fake({
+      "/sitemap.xml": { body: `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`, contentType: "application/xml" },
+      "/": html('<div id="root"></div><script>render()</script>'),
+      "/a": html(`<link rel="canonical" href="${origin}/b"><h1>A</h1><p>${"Plenty of server-rendered words. ".repeat(10)}</p>`),
+    }, html(`<h1>Page</h1><p>${"Plenty of server-rendered words. ".repeat(10)}</p>`));
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(result.signals.sitemapDates).toEqual({ urls: 3, dated: 3, distinct: 1, newest: "2026-01-02" });
+    expect(result.pages.find(page => page.url === home)?.thinText).toBe(0);
+    expect(result.pages.find(page => page.url === origin + "/a")?.canonicalElsewhere).toBe(origin + "/b");
+    expect(result.pages.find(page => page.url === origin + "/c")).not.toHaveProperty("thinText");
   });
 
   it("checks robots rules at every hop, including escaped characters, wildcards, path ends and AgentReady groups", async () => {
