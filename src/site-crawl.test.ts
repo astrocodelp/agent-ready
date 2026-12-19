@@ -39,7 +39,7 @@ describe("free site sample", () => {
     expect(result.selection).toHaveLength(checked);
     expect(result.selection[0]).toBe(home);
     expect(result.more).toBe(Math.min(500, total - 1) - (checked - 1));
-    expect(result.requests).toBe(checked + 6);
+    expect(result.requests).toBe(checked + 13);
     expect(result.cacheSeconds).toBe(600);
     expect(calls.filter(url => url.endsWith("robots.txt"))).toHaveLength(1);
     expect(calls.filter(url => url.endsWith("sitemap.xml"))).toHaveLength(1);
@@ -104,10 +104,17 @@ describe("free site sample", () => {
     const selection = [home, origin + "/products/kept"];
     const result = await crawlSite(origin + "/products/new", { signal, selection, fetcher });
     expect(result.selection).toEqual(selection);
-    expect(calls).toEqual([origin + "/robots.txt", origin + "/sitemap.xml", origin + "/llms.txt", origin + "/prompt.txt", origin + "/.well-known/agent-card.json", origin + "/.well-known/mcp.json", ...selection]);
+    expect(calls).toEqual([
+      origin + "/robots.txt", origin + "/sitemap.xml", origin + "/llms.txt", origin + "/prompt.txt",
+      origin + "/.well-known/agent-card.json", origin + "/.well-known/mcp.json",
+      origin + "/.well-known/ai-catalog.json", origin + "/openapi.json",
+      origin + "/.well-known/oauth-authorization-server", origin + "/.well-known/oauth-protected-resource",
+      origin + "/mcp/server-card", origin + "/ask", origin + "/__agentready_missing_7f3a2c__",
+      ...selection,
+    ]);
     for (const bad of [[], [home, "https://elsewhere.example/"], Array(21).fill(home), [origin + "/checkout"]])
       await expect(crawlSite(home, { signal, selection: bad, fetcher })).rejects.toThrow();
-    expect(calls).toHaveLength(8);
+    expect(calls).toHaveLength(15);
   });
 
   it("honors canonical links and keeps duplicate targets out of the stored sample", async () => {
@@ -160,7 +167,13 @@ describe("public URL and crawl policies", () => {
         '<a href="/newsfeed" rel="nofollow">More</a><a href="/hidden" hidden>Hidden</a>'),
     });
     const result = await crawlSite(home, { signal, fetcher });
-    expect(calls).toEqual([origin + "/robots.txt", home, origin + "/sitemap.xml", origin + "/llms.txt", origin + "/prompt.txt", origin + "/.well-known/agent-card.json", origin + "/.well-known/mcp.json"]);
+    expect(calls).toEqual([
+      origin + "/robots.txt", home, origin + "/sitemap.xml", origin + "/llms.txt", origin + "/prompt.txt",
+      origin + "/.well-known/agent-card.json", origin + "/.well-known/mcp.json",
+      origin + "/.well-known/ai-catalog.json", origin + "/openapi.json",
+      origin + "/.well-known/oauth-authorization-server", origin + "/.well-known/oauth-protected-resource",
+      origin + "/mcp/server-card", origin + "/ask", origin + "/__agentready_missing_7f3a2c__",
+    ]);
     expect(result.selection).toEqual([home]);
   });
 
@@ -334,6 +347,34 @@ describe("public URL and crawl policies", () => {
     const none = fake({ "/": html("<h1>Home</h1>") });
     expect((await crawlSite(home, { signal, fetcher: none.fetcher })).signals)
       .toMatchObject({ webmcp: "absent", mcp: "absent" });
+  });
+
+  it("detects AgentReady v2.0.1 discovery surfaces and the missing-path status", async () => {
+    const { fetcher } = fake({
+      "/": html('<link rel="ai-catalog" href="/.well-known/ai-catalog.json"><link rel="alternate" type="text/markdown" href="/index.md">' +
+        link("/llms.txt") + link("/docs/quickstart") + '<pre><code class="language-ts">const x = 1;</code></pre>'),
+      "/.well-known/ai-catalog.json": { body: '{"name":"Shop"}', contentType: "application/json" },
+      "/openapi.json": { body: '{"openapi":"3.1.0"}', contentType: "application/json" },
+      "/.well-known/oauth-authorization-server": { body: '{"issuer":"https://shop.example"}', contentType: "application/json" },
+      "/mcp/server-card": { body: '{"name":"Shop"}', contentType: "application/json" },
+      "/ask": { status: 405 },
+    });
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(result.signals).toMatchObject({
+      aiCatalog: "found", openapi: "found", oauth: "found", serverCard: "found", nlweb: "found",
+      markdownMirror: "found", aiCatalogLinked: true, sitemapInRobots: false, notFoundStatus: "404",
+    });
+    const soft = fake({
+      "/": html("<h1>Home</h1>"),
+      "/__agentready_missing_7f3a2c__": html("<h1>Everything is fine</h1>"),
+    });
+    expect((await crawlSite(home, { signal, fetcher: soft.fetcher })).signals.notFoundStatus).toBe("200");
+    const listed = fake({
+      "/": html("<h1>Home</h1>"),
+      "/robots.txt": robots("User-agent: *\nSitemap: " + origin + "/sitemap.xml"),
+      "/sitemap.xml": html("<urlset><url><loc>/</loc></url></urlset>"),
+    }, html("<h1>Home</h1>"));
+    expect((await crawlSite(home, { signal, fetcher: listed.fetcher })).signals.sitemapInRobots).toBe(true);
   });
 
   it("reports unreadable llms.txt, prompt.txt and agent card probes as unverified, never absent", async () => {
@@ -534,7 +575,7 @@ describe("sitemaps and limits", () => {
       '<!DOCTYPE urlset SYSTEM "https://other.example/o"><urlset><url><loc>/ignored</loc></url></urlset>']) {
       const { fetcher, calls } = fake({ "/": html("Home"), "/sitemap.xml": html(body) });
       expect((await crawlSite(home, { signal, fetcher })).selection).toEqual([home]);
-      expect(calls).toHaveLength(7);
+      expect(calls).toHaveLength(14);
     }
   });
 
@@ -549,8 +590,8 @@ describe("sitemaps and limits", () => {
     const { fetcher, calls, peak } = fake(files, html("<h1>Final</h1>"));
     const result = await crawlSite(home, { signal, fetcher });
     // 40 page reads share one budget; robots, sitemap, llms.txt, prompt.txt and the agent card are reserved separately.
-    expect(result.requests).toBe(46);
-    expect(calls).toHaveLength(46);
+    expect(result.requests).toBe(53);
+    expect(calls).toHaveLength(53);
     expect(peak()).toBeLessThanOrEqual(3);
     expect(result.cacheSeconds).toBe(0);
     expect(result.bytes).toBeLessThanOrEqual(48 * 1024 * 1024);
@@ -570,7 +611,7 @@ describe("sitemaps and limits", () => {
     expect(result.cacheSeconds).toBe(0);
     expect(result.selection).toEqual([home]);
     expect(result.pages.at(-1)?.reason).toContain("deadline");
-    expect(result.requests).toBeLessThanOrEqual(8);
+    expect(result.requests).toBeLessThanOrEqual(15);
   });
 });
 

@@ -39,6 +39,16 @@ export interface PageSummary {
   links: PageFacts["links"];
   notes: string[];
   noindex: boolean;
+  /** AgentReady v2.0.1 read/act evidence (optional for older fixtures). */
+  codeBlocks?: number;
+  taggedCodeBlocks?: number;
+  markdownMirror?: boolean;
+  aiCatalogLink?: boolean;
+  discoveryLinks?: string[];
+  javascriptShell?: boolean;
+  pricingText?: boolean;
+  sdkCli?: boolean;
+  agentPayment?: boolean;
 }
 
 export interface SiteFinding {
@@ -196,6 +206,8 @@ export function analyzeSite(inputs: Source[], deadline = Date.now() + 8_000) {
     const summary: PageSummary = {
       url: page.url, status: "skipped", title: "", description: "", organization: "", h1: [], h2: [],
       types: [], offers: [], links: [], notes: crawlNotes, noindex,
+      codeBlocks: 0, taggedCodeBlocks: 0, markdownMirror: false, aiCatalogLink: false,
+      discoveryLinks: [], javascriptShell: false, pricingText: false, sdkCli: false, agentPayment: false,
     };
     summaries.push(summary);
     if (reason || !html?.trim()) {
@@ -249,6 +261,15 @@ export function analyzeSite(inputs: Source[], deadline = Date.now() + 8_000) {
     summary.h2 = facts?.h2 ?? [];
     summary.types = facts?.types ?? [];
     summary.links = facts?.links ?? [];
+    summary.codeBlocks = facts?.codeBlocks ?? 0;
+    summary.taggedCodeBlocks = facts?.taggedCodeBlocks ?? 0;
+    summary.markdownMirror = facts?.markdownMirror ?? false;
+    summary.aiCatalogLink = facts?.aiCatalogLink ?? false;
+    summary.discoveryLinks = facts?.discoveryLinks ?? [];
+    summary.javascriptShell = facts?.javascriptShell ?? false;
+    summary.pricingText = facts?.pricingText ?? false;
+    summary.sdkCli = facts?.sdkCli ?? false;
+    summary.agentPayment = facts?.agentPayment ?? false;
     summary.offers = [
       ...offers.filter(offer => offer.name !== "Unverified offer")
         .map(offer => ({ name: offer.name, price: offer.price, currency: offer.currency, action: offer.action })),

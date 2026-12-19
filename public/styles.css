@@ -276,6 +276,19 @@ td:nth-child(2) { white-space: nowrap; width: 6rem; }
 .state.skipped { color: var(--warn); }
 .credit { margin-block-start: 20px; font-size: .8125rem; max-width: none; }
 
+/* AgentReady standard checklist */
+.standard { margin-block-end: 36px; }
+.standard-list { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 10px; }
+.standard-check { padding: 12px 14px; border-radius: 10px; box-shadow: 0 0 0 1px oklch(.24 .02 162 / .12); }
+.standard-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.standard-id, .standard-level { font: 600 .75rem/1.4 var(--mono); color: var(--muted); }
+.standard-status { display: inline-block; margin-block-start: 6px; font: 600 .75rem/1.4 var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+.standard-check.pass .standard-status { color: oklch(.5 .14 150); }
+.standard-check.fail .standard-status { color: oklch(.55 .18 25); }
+.standard-check.partial .standard-status, .standard-check.unverified .standard-status { color: var(--warn); }
+.standard-check.not-applicable { opacity: .72; }
+.standard-check .hint { margin-block-start: 4px; }
+
 /* Help block */
 .help { margin-block-start: 56px; padding-block-start: 32px; border-block-start: var(--line) solid var(--rule); }
 .help h2 { font-size: 1.5rem; }

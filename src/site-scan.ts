@@ -10,6 +10,7 @@ import {
   rulePillars, STOP_NEXUS,
 } from "./site-nexus.js";
 import { addSnippets, type BundleFile } from "./site-snippets.js";
+import { evaluateStandard, type StandardReport } from "./agentready-standard.js";
 import type { SiteStore } from "./site-store.js";
 
 interface Sample {
@@ -26,6 +27,8 @@ export interface SiteReport {
   signals: SiteSignals;
   findings: SiteFinding[];
   pillars: Pillars;
+  /** AgentReady v2.0.1 conformance checks (AR-FIND / AR-READ / AR-ACT). */
+  standard: StandardReport;
   aiFixes: AiFix[];
   bundle: BundleFile[];
   analysis: "nexus" | "rules";
@@ -59,7 +62,7 @@ export interface SiteOptions {
 }
 
 const DAY = 86_400;
-const PREFIX = "site:v2:";
+const PREFIX = "site:v3:";
 const busy = () => new SiteError(429, "Too many website checks. Try again in a few minutes.");
 const offline = () => new SiteError(503, "Website checks are temporarily unavailable. Please try again in a few minutes.");
 function log(fields: object) {
@@ -165,10 +168,13 @@ export function createSiteScanner({ store, nexus, fetcher, dailyReviews }: SiteO
       const enriched = addSnippets({
         entry: input.url, summaries, findings, signals: crawl.signals, fixes: review?.fixes ?? [],
       });
+      const standard = evaluateStandard({
+        entry: input.url, summaries, findings: enriched.findings, signals: crawl.signals,
+      });
       const report: SiteReport = {
         cached: false, checkedAt: new Date(collectedAt).toISOString(),
         more: Math.max(crawl.more, sample?.more ?? 0), pages, signals: crawl.signals, findings: enriched.findings,
-        pillars: review?.pillars ?? rulePillars(brief), aiFixes: enriched.fixes, bundle: enriched.bundle,
+        pillars: review?.pillars ?? rulePillars(brief), standard, aiFixes: enriched.fixes, bundle: enriched.bundle,
         analysis: review ? "nexus" : "rules", model: review ? model : null, analysisCached,
       };
       const seconds = Math.floor((Math.min(collectedAt + crawl.cacheSeconds * 1000, sample?.expires ?? 0) - Date.now()) / 1000);

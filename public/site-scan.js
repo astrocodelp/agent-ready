@@ -255,6 +255,12 @@ const DISCOVERY_FILES = [
   ["promptTxt", "/prompt.txt"],
   ["sitemap", "/sitemap.xml"],
   ["agentCard", "A2A · /.well-known/agent-card.json"],
+  ["aiCatalog", "AI Catalog · /.well-known/ai-catalog.json"],
+  ["openapi", "OpenAPI · /openapi.json"],
+  ["oauth", "OAuth metadata · /.well-known/oauth-*"],
+  ["serverCard", "MCP server card · /mcp/server-card"],
+  ["nlweb", "NLWeb · /ask"],
+  ["markdownMirror", "Markdown mirror · link alternate"],
   ["mcp", "MCP · /.well-known/mcp.json"],
   ["webmcp", "WebMCP · page source"],
 ];
@@ -280,6 +286,47 @@ function showFiles(signals) {
     const row = add(body, "tr");
     add(row, "td", path, "page-title");
     add(row, "td", FILE_STATE[state], state === "found" ? "state" : "state skipped");
+  }
+}
+
+const STANDARD_STATUS = {
+  pass: "Pass",
+  partial: "Partial",
+  fail: "Fix",
+  unverified: "Couldn’t check",
+  "not-applicable": "Not applicable",
+};
+
+function showStandard(standard) {
+  const section = $("standard");
+  const list = $("standard-list");
+  const summary = $("standard-summary");
+  if (!standard || !Array.isArray(standard.checks) || !standard.checks.length) {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  list.replaceChildren();
+  const counts = standard.summary ?? {};
+  summary.textContent = [
+    `Standard v${text(standard.version) || "2.0.1"}`,
+    `${counts.pass ?? 0} pass`,
+    ...(counts.partial ? [`${counts.partial} partial`] : []),
+    ...(counts.fail ? [`${counts.fail} fail`] : []),
+    ...(counts.unverified ? [`${counts.unverified} couldn’t check`] : []),
+    ...(counts.notApplicable ? [`${counts.notApplicable} not applicable`] : []),
+    counts.conforms ? "Meets every MUST" : "MUST gaps: " + strings(counts.mustFail).join(", "),
+  ].join(" · ");
+  for (const check of standard.checks) {
+    if (!check || typeof check !== "object") continue;
+    const status = Object.hasOwn(STANDARD_STATUS, check.status) ? check.status : "unverified";
+    const item = add(list, "li", "", `standard-check ${status}`);
+    const head = add(item, "p", "", "standard-head");
+    add(head, "span", text(check.id), "standard-id");
+    add(head, "span", text(check.level), "standard-level");
+    add(head, "strong", text(check.title));
+    add(item, "span", STANDARD_STATUS[status], "standard-status");
+    if (text(check.evidence)) add(item, "p", text(check.evidence), "hint");
   }
 }
 
@@ -326,6 +373,7 @@ export function showReport(url, report, deps) {
   $("pages-summary").textContent = `Pages we checked (${pages.length})`;
   showPages(pages);
   showFiles(report.signals);
+  showStandard(report.standard);
   $("model-note").textContent = report.analysis === "nexus"
     ? `Checked by ${text(report.model) || "an AI model"} on Fireworks`
     : "Checked with automated rules";

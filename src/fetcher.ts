@@ -103,6 +103,8 @@ export interface FetchResult {
   readonly truncated?: boolean;
   readonly bytes?: number;
   readonly cacheSeconds?: number;
+  /** Raw HTTP Link header, used to detect markdown mirrors and AI Catalog links. */
+  readonly linkHeader?: string;
 }
 
 export type Fetcher = (
@@ -202,5 +204,6 @@ export const publicFetch: Fetcher = async (url, options = {}) => {
     truncated: size > maxBytes,
     bytes: Math.min(size, maxBytes),
     cacheSeconds: ttl,
+    linkHeader: response.headers.get("link") ?? "",
   };
 };

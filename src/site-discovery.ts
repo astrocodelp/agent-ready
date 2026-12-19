@@ -193,10 +193,21 @@ export function sitemapLinks(body: string, base: URL, partial = false) {
 export function discover(html: string, page: URL) {
   const tree = unified().use(rehypeParse).parse(html) as HastNode;
   const links = new Set<string>();
+  const discovery = new Set<string>();
   let base: URL | undefined = page;
   let canonical: string | undefined;
   let noindex = false, nofollow = false, count = 0;
   let webmcp = false, mcpLink = false;
+  let markdownMirror = false, aiCatalogLink = false;
+  let codeBlocks = 0, taggedCodeBlocks = 0;
+  const discoveryPath = /(?:^|\/)(?:llms\.txt|openapi\.(?:json|ya?ml)|agents?\.md|\.well-known\/[^?#]*|ai-catalog\.json)$/i;
+  const recordDiscovery = (href: string) => {
+    try {
+      const url = new URL(href, base ?? page);
+      if (url.origin === page.origin && discoveryPath.test(url.pathname)) discovery.add(url.pathname);
+    } catch { /* ignore malformed links */ }
+  };
+  const languageClass = (value: unknown) => /\b(?:language-|lang-)[a-z0-9_+-]+/i.test(String(value ?? ""));
   function walk(node: HastNode, depth: number): string {
     if (++count > 500_000 || depth > 512) return "";
     const tag = node.tagName ?? "";
@@ -210,7 +221,27 @@ export function discover(html: string, page: URL) {
       canonical = local(p.href, base)?.href;
     if (tag === "link") {
       const rel = Array.isArray(p.rel) ? p.rel.map(String) : [String(p.rel ?? "")];
+      const relText = rel.join(" ");
       if (rel.some(value => /\bmcp\b/iu.test(value))) mcpLink = true;
+      if (/\bai-catalog\b/i.test(relText)) {
+        aiCatalogLink = true;
+        if (typeof p.href === "string") recordDiscovery(p.href);
+      }
+      if (/\balternate\b/i.test(relText) && /^text\/markdown\b/i.test(String(p.type ?? ""))) markdownMirror = true;
+      if (typeof p.href === "string") recordDiscovery(p.href);
+    }
+    if (tag === "a" && typeof p.href === "string") recordDiscovery(p.href);
+    if (tag === "pre") {
+      codeBlocks++;
+      let tagged = languageClass(p.className);
+      const visit = (children: HastNode[] | undefined) => {
+        for (const child of children ?? []) {
+          if (child.tagName === "code" && languageClass(child.properties?.className)) tagged = true;
+          if (child.children) visit(child.children);
+        }
+      };
+      visit(node.children);
+      if (tagged) taggedCodeBlocks++;
     }
     if (tag === "form") {
       const tool = typeof p.toolName === "string" ? p.toolName : typeof p.toolname === "string" ? p.toolname : "";
@@ -242,7 +273,11 @@ export function discover(html: string, page: URL) {
     return label.slice(0, 100);
   }
   walk(tree, 0);
-  return { canonical, noindex, links: nofollow ? [] : [...links], webmcp, mcpLink };
+  return {
+    canonical, noindex, links: nofollow ? [] : [...links], webmcp, mcpLink,
+    markdownMirror, aiCatalogLink, discoveryLinks: [...discovery],
+    codeBlocks, taggedCodeBlocks,
+  };
 }
 
 // Prefer detail pages, then category/pricing pages, then other landing pages.

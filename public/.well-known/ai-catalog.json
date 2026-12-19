@@ -1,0 +1,22 @@
+{
+  "name": "Agent Ready",
+  "description": "Website check for the AgentReady v2.0.1 standard: can AI agents find, read and act on a site.",
+  "url": "https://agent-ready-phi-one.vercel.app/",
+  "resources": [
+    {
+      "name": "llms.txt",
+      "url": "https://agent-ready-phi-one.vercel.app/llms.txt",
+      "mediaType": "text/plain"
+    },
+    {
+      "name": "A2A agent card",
+      "url": "https://agent-ready-phi-one.vercel.app/.well-known/agent-card.json",
+      "mediaType": "application/json"
+    },
+    {
+      "name": "Website check",
+      "url": "https://agent-ready-phi-one.vercel.app/",
+      "mediaType": "text/html"
+    }
+  ]
+}

@@ -132,12 +132,17 @@ const generators: Record<Kind, (context: Context, page: PageSummary) => SiteSnip
 
   robots({ origin, signals }) {
     const code = [
-      "# Allow AI crawlers to read public pages",
-      ...signals.blockedBots.flatMap(bot => ["User-agent: " + bot, "Allow: /", ""]),
+      "# Apply the default policy to current and future agents.",
+      "User-agent: *",
+      "Allow: /",
+      "",
+      "# Block low-value public paths only. Do not list secret paths.",
+      "# Disallow: /search/",
+      `Sitemap: ${origin}/sitemap.xml`,
     ].join("\n");
     return {
       file: "robots-additions.txt", lang: "text", code,
-      where: `In ${origin}/robots.txt remove the Disallow rules for ${signals.blockedBots.join(", ")} and add these lines.`,
+      where: `In ${origin}/robots.txt remove the Disallow rules for ${signals.blockedBots.join(", ")} and use one wildcard rule for all agents.`,
     };
   },
 };

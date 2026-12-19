@@ -33,6 +33,16 @@ export interface SiteSignals {
   agentCard: ProbeState;
   mcp: ProbeState;
   webmcp: ProbeState;
+  /** AgentReady v2.0.1 discovery probes. */
+  aiCatalog: ProbeState;
+  openapi: ProbeState;
+  oauth: ProbeState;
+  serverCard: ProbeState;
+  nlweb: ProbeState;
+  markdownMirror: ProbeState;
+  sitemapInRobots: boolean;
+  aiCatalogLinked: boolean;
+  notFoundStatus: "404" | "200" | "unverified";
   /** Answer-time crawlers (search and user agents) that robots.txt blocks on a key path. */
   blockedBots: string[];
   /** Training-only crawlers that robots.txt blocks. A choice, not an error. */
@@ -73,7 +83,7 @@ const MAX_TOTAL = 48 * 1024 * 1024;
 const META_LIMIT = 24;
 const META_BYTES = 8 * 1024 * 1024;
 // Discovery probes have a reserved share so large sitemaps cannot starve them.
-const PROBE_LIMIT = 8;
+const PROBE_LIMIT = 16;
 const PROBE_BYTES = 2 * 1024 * 1024;
 // Crawler roles follow OpenAEO's site checks (MIT, https://github.com/wespreadjam/openaeo).
 // Answer bots fetch pages, or build the index, when an assistant answers a question. Google-Extended
@@ -130,7 +140,13 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   const result: SiteCrawl = {
     pages: [], more: 0, requests: 0, bytes: 0, cacheSeconds: 600,
     selection: [], attemptedSelection: [], entryIsPublic: entry.pathname === "/",
-    signals: { robots: "missing", sitemap: "unverified", llmsTxt: "unverified", promptTxt: "unverified", agentCard: "unverified", mcp: "unverified", webmcp: "unverified", blockedBots: [] },
+    signals: {
+      robots: "missing", sitemap: "unverified", llmsTxt: "unverified", promptTxt: "unverified",
+      agentCard: "unverified", mcp: "unverified", webmcp: "unverified",
+      aiCatalog: "unverified", openapi: "unverified", oauth: "unverified", serverCard: "unverified",
+      nlweb: "unverified", markdownMirror: "unverified", sitemapInRobots: false,
+      aiCatalogLinked: false, notFoundStatus: "unverified", blockedBots: [],
+    },
   };
   const notes: string[] = [];
   const truncated = new Map<string, number>();
@@ -247,6 +263,7 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     result.signals.blockedBots = ANSWER_BOTS.filter(bot => blockedPaths[bot]);
     result.signals.blockedTrainingBots = TRAINING_BOTS.filter(bot => blockedPaths[bot]);
     result.signals.blockedPaths = blockedPaths;
+    result.signals.sitemapInRobots = rules.maps.length > 0;
     return rules;
   }
 
@@ -350,12 +367,17 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     }
   }
 
-  async function probe(path: string, accept: (file: Awaited<ReturnType<typeof get>>) => boolean): Promise<ProbeState> {
+  async function probe(
+    path: string,
+    accept: (file: Awaited<ReturnType<typeof get>>) => boolean,
+    presentStatuses: number[] = [],
+  ): Promise<ProbeState> {
     const url = new URL(path, home);
     if (!policy.allows(url)) return "unverified";
     const file = await readMeta(() => get(url, "text"), []);
     if (!file) return "unverified";
     if (file.status === 200) return accept(file) ? "found" : "absent";
+    if (presentStatuses.includes(file.status)) return "found";
     return missing(file.status) ? "absent" : "unverified";
   }
 
@@ -366,7 +388,8 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     };
     // These discovery files are checked on every scan, independently of the
     // 20-page HTML sample. Run them together so one slow file cannot prevent
-    // the others from being attempted.
+    // the others from being attempted. The first four keep their original
+    // order for existing callers and tests.
     const [llms, prompt] = await Promise.all([
       probe("/llms.txt", text),
       probe("/prompt.txt", text),
@@ -375,16 +398,45 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
       probe("/.well-known/agent-card.json", card),
       probe("/.well-known/mcp.json", card),
     ]);
+    const [aiCatalog, openapi] = await Promise.all([
+      probe("/.well-known/ai-catalog.json", card),
+      probe("/openapi.json", card),
+    ]);
+    const [oauthAuth, oauthResource] = await Promise.all([
+      probe("/.well-known/oauth-authorization-server", card),
+      probe("/.well-known/oauth-protected-resource", card),
+    ]);
+    const [serverCard, nlweb] = await Promise.all([
+      probe("/mcp/server-card", card),
+      probe("/ask", text, [405]),
+    ]);
+    let notFound: "404" | "200" | "unverified" = "unverified";
+    const missingUrl = new URL("/__agentready_missing_7f3a2c__", home);
+    if (policy.allows(missingUrl)) {
+      const file = await readMeta(() => get(missingUrl, "text"), []);
+      if (file) {
+        if (file.status === 404 || file.status === 410) notFound = "404";
+        else if (file.status === 200) notFound = "200";
+      }
+    }
     result.signals.llmsTxt = llms;
     result.signals.promptTxt = prompt;
     result.signals.agentCard = agent;
+    result.signals.aiCatalog = aiCatalog;
+    result.signals.openapi = openapi;
+    result.signals.oauth = oauthAuth === "found" || oauthResource === "found" ? "found"
+      : oauthAuth === "absent" && oauthResource === "absent" ? "absent" : "unverified";
+    result.signals.serverCard = serverCard;
+    result.signals.nlweb = nlweb;
+    result.signals.notFoundStatus = notFound;
     // A rel="mcp" link in the HTML is also a discovery signal.
     result.signals.mcp = result.signals.mcp === "found" ? "found" : mcpFile;
     if (llms === "unverified") notes.push("Couldn't read llms.txt this time.");
     if (prompt === "unverified") notes.push("Couldn't read prompt.txt this time.");
     if (agent === "unverified") notes.push("Couldn't check for an agent card this time.");
     if (mcpFile === "unverified") notes.push("Couldn't check for MCP discovery this time.");
-    if (llms === "unverified" || prompt === "unverified" || agent === "unverified" || mcpFile === "unverified") result.cacheSeconds = 0;
+    if ([llms, prompt, agent, mcpFile, aiCatalog, openapi, serverCard, nlweb].includes("unverified") ||
+        result.signals.oauth === "unverified") result.cacheSeconds = 0;
   }
 
   async function check(url: URL, initial = false): Promise<SitePage> {
@@ -402,6 +454,14 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
       if (facts.webmcp) result.signals.webmcp = "found";
       else if (result.signals.webmcp === "unverified") result.signals.webmcp = "absent";
       if (facts.mcpLink) result.signals.mcp = "found";
+      const linkHeader = file.linkHeader ?? "";
+      if (facts.markdownMirror || /\brel\s*=\s*"?alternate"?[^,]*type\s*=\s*"?text\/markdown/i.test(linkHeader) ||
+          /\btype\s*=\s*"?text\/markdown"?[^,]*rel\s*=\s*"?alternate/i.test(linkHeader)) {
+        result.signals.markdownMirror = "found";
+      } else if (result.signals.markdownMirror === "unverified") {
+        result.signals.markdownMirror = "absent";
+      }
+      if (facts.aiCatalogLink || /\brel\s*=\s*"?ai-catalog/i.test(linkHeader)) result.signals.aiCatalogLinked = true;
       const noindex = facts.noindex || !!file.noindex;
       if (noindex && !initial) throw new Skip("The publisher marked this page noindex.");
       // An unlisted entry cannot supply shared links or suppress the public homepage

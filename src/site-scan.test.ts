@@ -144,7 +144,7 @@ describe("site review budget and evidence", () => {
     expect(first.analysis).toBe("rules");
     expect(provider).not.toHaveBeenCalled();
     expect((await run(false)).cached).toBe(true);
-    expect(fetcher).toHaveBeenCalledTimes(26);
+    expect(fetcher).toHaveBeenCalledTimes(33);
     expect((await run()).cached).toBe(false);
     expect((await run()).cached).toBe(true);
     expect(provider).toHaveBeenCalledTimes(1);
@@ -157,7 +157,7 @@ describe("site review budget and evidence", () => {
     const jobs = await Promise.all([run(),other({url,nexus:true},"visitor2",signal)]);
     expect(jobs.filter(r => r.cached)).toHaveLength(1);
     expect(provider).toHaveBeenCalledTimes(1);
-    expect(fetcher).toHaveBeenCalledTimes(26);
+    expect(fetcher).toHaveBeenCalledTimes(33);
     expect((await run(false, "https://www.catalog.example/")).pages[0]?.url).toBe("https://www.catalog.example/");
   });
 

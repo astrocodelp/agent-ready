@@ -55,6 +55,16 @@ export interface PageFacts {
   h2: string[];
   types: string[];
   links: Array<{ kind: "cart" | "checkout" | "booking" | "contact"; label: string; href: string }>;
+  /** AgentReady v2.0.1 read/act evidence collected from the initial HTML. */
+  codeBlocks: number;
+  taggedCodeBlocks: number;
+  markdownMirror: boolean;
+  aiCatalogLink: boolean;
+  discoveryLinks: string[];
+  javascriptShell: boolean;
+  pricingText: boolean;
+  sdkCli: boolean;
+  agentPayment: boolean;
 }
 
 type Entity = Record<string, unknown>;
@@ -97,11 +107,21 @@ function readPage(html: string, lenient = false) {
   const h1: string[] = [];
   const h2: string[] = [];
   const links: Block["links"] = [];
+  const headLinks: Array<{ rel: string; type: string; href: string }> = [];
+  let codeBlocks = 0;
+  let taggedCodeBlocks = 0;
+  let hasScript = false;
+  let appRoot = false;
   let title = "";
   let description = "";
   let base = false;
   let noindex = false;
   let count = 0;
+  const languageClass = (value: unknown) => /\b(?:language-|lang-)[a-z0-9_+-]+/i.test(String(value ?? ""));
+  function hasTaggedCode(node: HastNode): boolean {
+    if (node.tagName === "code" && languageClass(node.properties?.className)) return true;
+    return (node.children ?? []).some(hasTaggedCode);
+  }
   function walk(node: HastNode, depth: number): string {
     if (++count > (lenient ? 500_000 : 25_000) || depth > (lenient ? 512 : 64)) {
       if (!lenient) throw Error();
@@ -113,8 +133,20 @@ function readPage(html: string, lenient = false) {
     if (tag === "title" && !title) title = field(node.children?.[0]?.value, 100);
     if (tag === "base" && p.href !== undefined) base = true;
     if (tag === "meta" && /^robots$/i.test(String(p.name)) && /\b(?:noindex|none)\b/i.test(String(p.content))) noindex = true;
-    if (tag === "script" && String(p.type).toLowerCase() === "application/ld+json" && !p.src) {
-      try { scripts.push(JSON.parse(node.children?.[0]?.value ?? "")); } catch { /* malformed JSON is not evidence */ }
+    if (tag === "script") {
+      hasScript = true;
+      if (String(p.type).toLowerCase() === "application/ld+json" && !p.src) {
+        try { scripts.push(JSON.parse(node.children?.[0]?.value ?? "")); } catch { /* malformed JSON is not evidence */ }
+      }
+    }
+    if (typeof p.id === "string" && /^(?:root|app|__next|__nuxt|svelte)$/i.test(p.id)) appRoot = true;
+    if (tag === "link") {
+      const rel = Array.isArray(p.rel) ? p.rel.map(String).join(" ") : String(p.rel ?? "");
+      headLinks.push({ rel, type: String(p.type ?? ""), href: String(p.href ?? "") });
+    }
+    if (tag === "pre") {
+      codeBlocks++;
+      if (languageClass(p.className) || hasTaggedCode(node)) taggedCodeBlocks++;
     }
     if (ignored.has(tag) || p.hidden !== undefined || p.inert !== undefined || p.disabled ||
         String(p.ariaHidden).toLowerCase() === "true" || String(p.ariaDisabled).toLowerCase() === "true" ||
@@ -158,7 +190,7 @@ function readPage(html: string, lenient = false) {
     }
   }
   for (const script of scripts) collect(script, 0, false);
-  return { graph, visible, blocks, ids, anchorText, base, noindex, title, links, scripts, description, h1, h2 };
+  return { graph, visible, blocks, ids, anchorText, base, noindex, title, links, headLinks, codeBlocks, taggedCodeBlocks, hasScript, appRoot, scripts, description, h1, h2 };
 }
 
 type Page = ReturnType<typeof readPage>;
@@ -238,7 +270,25 @@ function pageFacts(page: Page, base: URL, companies: Entity[]): PageFacts {
   }
   types.delete("");
   const links: PageFacts["links"] = [];
+  const discoveryLinks = new Set<string>();
+  const discoveryPath = /(?:^|\/)(?:llms\.txt|openapi\.(?:json|ya?ml)|agents?\.md|\.well-known\/[^?#]*|ai-catalog\.json)$/i;
+  const recordDiscovery = (raw: string) => {
+    try {
+      const url = new URL(raw, base);
+      if (url.origin === base.origin && discoveryPath.test(url.pathname)) discoveryLinks.add(url.pathname);
+    } catch { /* ignore malformed links */ }
+  };
+  for (const item of page.headLinks) recordDiscovery(item.href);
+  let sdkCli = false;
+  let agentPayment = false;
   for (const link of page.links) {
+    if (typeof link.href === "string") {
+      recordDiscovery(link.href);
+      let url: URL | undefined;
+      try { url = new URL(link.href, base); } catch { /* ignore */ }
+      if (url && /(?:^|\.)(?:npmjs\.com|pypi\.org)$/i.test(url.hostname)) sdkCli = true;
+      if (url && /\b(?:x402|mpp|ucp|acp|agent[-_]?payment|shared[-_]?payment)\b/i.test(url.hostname + url.pathname)) agentPayment = true;
+    }
     if (typeof link.href !== "string" || links.length >= 4) continue;
     let url: URL;
     try { url = new URL(link.href, base); } catch { continue; }
@@ -247,9 +297,22 @@ function pageFacts(page: Page, base: URL, companies: Entity[]): PageFacts {
     if (!kind || links.some(item => item.kind === kind)) continue;
     links.push({ kind, label: field(link.label.slice(0, 60), 60), href: (url.origin + url.pathname).slice(0, 160) });
   }
+  const visible = page.visible.replace(/\s+/gu, " ").trim();
+  const markdownMirror = page.headLinks.some(item =>
+    /\balternate\b/i.test(item.rel) && /^text\/markdown\b/i.test(item.type));
+  const aiCatalogLink = page.headLinks.some(item => /\bai-catalog\b/i.test(item.rel));
+  if (/\b(?:npm install|npx\s+[\w@/-]+|pip install|brew install|curl\s+-[a-z]*s[a-z]*\s+https?:|\bCLI\b)/i.test(visible)) sdkCli = true;
+  if (/\b(?:x402|MPP|UCP|ACP|Stripe Link|Shared Payment Token|agentic commerce|agent payments?)\b/i.test(visible)) agentPayment = true;
+  const javascriptShell = visible.length < 120 && page.hasScript &&
+    (page.appRoot || /enable javascript|javascript is (?:required|disabled)|requires javascript/i.test(visible));
+  const pricingText = /\b(?:USD|EUR|GBP|AED|CAD|AUD|JPY|CHF|INR|SGD)\s*\d|\d[\d,.]*\s*(?:USD|EUR|GBP|AED|CAD|AUD|JPY|CHF|INR|SGD)\b|[€£$¥]\s*\d/.test(visible) ||
+    /\/(?:pricing|prices|plans)(?:\/|$)/i.test(base.pathname);
   return {
     description: page.description, h1: page.h1, h2: page.h2, types: [...types], links,
     organization: field(companies[0]?.name, 100),
+    codeBlocks: page.codeBlocks, taggedCodeBlocks: page.taggedCodeBlocks,
+    markdownMirror, aiCatalogLink, discoveryLinks: [...discoveryLinks],
+    javascriptShell, pricingText, sdkCli, agentPayment,
   };
 }
 

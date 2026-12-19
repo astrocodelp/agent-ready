@@ -201,6 +201,25 @@ describe("report page", () => {
     expect(doc.body.textContent).toContain("Where to paste:");
   });
 
+  it("renders the AgentReady v2.0.1 checklist as text", async () => {
+    const standard = {
+      version: "2.0.1", source: "https://www.agentready.org",
+      summary: { pass: 1, partial: 0, fail: 1, unverified: 0, notApplicable: 0, mustFail: ["AR-READ-02"], mustUnverified: [], conforms: false },
+      checks: [
+        { id: "AR-FIND-01", category: "find", level: "MUST", title: "Allow agents", status: "pass", evidence: "robots.txt allows crawlers." },
+        { id: "AR-READ-02", category: "read", level: "MUST", title: "Accurate status codes", status: "fail", evidence: "A missing path returned HTTP 200." },
+      ],
+    };
+    const { get, submit } = await setup([new Response(done({ standard }))]);
+    submit();
+    await vi.waitFor(() => expect(get("report").hidden).toBe(false));
+    expect(get("standard").hidden).toBe(false);
+    expect(get("standard-summary").textContent).toContain("MUST gaps: AR-READ-02");
+    expect(get("standard-list").textContent).toContain("AR-FIND-01");
+    expect(get("standard-list").textContent).toContain("Accurate status codes");
+    expect(get("standard-list").textContent).toContain("A missing path returned HTTP 200.");
+  });
+
   it("shows why a check stopped and clears errors on the next try", async () => {
     const stopped = { pages: [{ url: shop, status: "skipped", reason: "Blocked by robots.txt", offers: 0, evidence: [] }], findings: [] };
     const { get, submit } = await setup([

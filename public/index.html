@@ -6,6 +6,7 @@
     <title>Agent Ready · Can AI discover you, list you and buy from you?</title>
     <meta name="description" content="Free website check. We read up to 20 pages, starting with the one you enter and pages from your sitemap. Then an AI model checks whether agents can find your business, list your products and prices, and complete a purchase." />
     <link rel="canonical" href="/" />
+    <link rel="ai-catalog" href="/.well-known/ai-catalog.json" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -109,6 +110,12 @@
 
         <div id="report-body">
           <ul id="pillars" class="pillars" aria-label="Results"></ul>
+
+          <section id="standard" class="standard" hidden aria-labelledby="standard-title">
+            <h3 id="standard-title">AgentReady v2.0.1 checks</h3>
+            <p id="standard-summary" class="meta"></p>
+            <ol id="standard-list" class="standard-list"></ol>
+          </section>
 
           <section class="fixes" aria-labelledby="fixes-title">
             <div class="fixes-head">

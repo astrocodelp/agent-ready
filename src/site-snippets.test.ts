@@ -5,7 +5,12 @@ import type { AiFix } from "./site-nexus.js";
 import { addSnippets } from "./site-snippets.js";
 
 const origin = "https://bikes.example";
-const signals: SiteSignals = { robots: "found", sitemap: "absent", llmsTxt: "absent", promptTxt: "absent", agentCard: "absent", mcp: "absent", webmcp: "absent", blockedBots: ["GPTBot", "ClaudeBot"] };
+const signals: SiteSignals = {
+  robots: "found", sitemap: "absent", llmsTxt: "absent", promptTxt: "absent", agentCard: "absent",
+  mcp: "absent", webmcp: "absent", aiCatalog: "absent", openapi: "absent", oauth: "absent",
+  serverCard: "absent", nlweb: "absent", markdownMirror: "absent", sitemapInRobots: false,
+  aiCatalogLinked: false, notFoundStatus: "404", blockedBots: ["GPTBot", "ClaudeBot"],
+};
 const home: PageSummary = {
   url: origin + "/", status: "checked", title: "Spoke & Wheel | Bike repairs", description: "Repairs and tune-ups in Dubai.",
   organization: "Spoke & Wheel", h1: ["Spoke & Wheel"], h2: [], types: ["Organization"], offers: [], links: [], notes: [], noindex: false,
@@ -72,9 +77,9 @@ describe("deterministic fix snippets", () => {
     expect(byFile["llms.txt"]).toContain(`[Bike tune-up](${tuneup.url}): Bike tune-up (180.00 AED)`);
     expect(byFile["sitemap.xml"]).toContain(`<loc>${tuneup.url}</loc>`);
     expect(byFile["sitemap.xml"]).toContain(`<loc>${origin}/</loc>`);
-    expect(byFile["robots-additions.txt"]).toContain("User-agent: GPTBot\nAllow: /");
-    expect(byFile["robots-additions.txt"]).toContain("User-agent: ClaudeBot");
-    expect(byFile["robots-additions.txt"]).not.toContain("PerplexityBot");
+    expect(byFile["robots-additions.txt"]).toContain("User-agent: *\nAllow: /");
+    expect(byFile["robots-additions.txt"]).toContain("Sitemap: " + origin + "/sitemap.xml");
+    expect(findings.find(f => f.id === "robots-ai")!.fix).toContain("Allow these crawlers");
   });
 
   it("omits site-level findings when the site already provides them", () => {
@@ -148,7 +153,8 @@ describe("deterministic fix snippets", () => {
     expect(byId("robots-ai")).toMatchObject({ severity: "high", evidence: ["robots.txt blocks: OAI-SearchBot (/pricing)."] });
     expect(byId("robots-training")).toMatchObject({ severity: "low", evidence: ["robots.txt blocks: GPTBot (/)."] });
     expect(byId("sitemap-dates")?.evidence[0]).toContain("same last-modified date, 2026-01-02");
-    expect(byId("robots-ai")?.snippet?.code).toContain("User-agent: OAI-SearchBot");
+    expect(byId("robots-ai")?.snippet?.code).toContain("User-agent: *\nAllow: /");
+    expect(byId("robots-ai")?.snippet?.code).not.toContain("User-agent: OAI-SearchBot");
     expect(byId("robots-ai")?.snippet?.code).not.toContain("GPTBot");
   });
 });
