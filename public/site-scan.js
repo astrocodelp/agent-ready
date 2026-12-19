@@ -250,12 +250,21 @@ function showPages(pages) {
 }
 
 const DISCOVERY_FILES = [
+  ["robots", "/robots.txt"],
   ["llmsTxt", "/llms.txt"],
   ["promptTxt", "/prompt.txt"],
   ["sitemap", "/sitemap.xml"],
-  ["agentCard", "/.well-known/agent-card.json"],
+  ["agentCard", "A2A · /.well-known/agent-card.json"],
+  ["mcp", "MCP · /.well-known/mcp.json"],
+  ["webmcp", "WebMCP · page source"],
 ];
-const FILE_STATE = { found: "Found", absent: "Not found", unverified: "Couldn't check" };
+const FILE_STATE = {
+  found: "Found",
+  absent: "Not found",
+  missing: "Not found",
+  unverified: "Couldn't check",
+  unavailable: "Couldn't check",
+};
 
 function showFiles(signals) {
   const section = $("files");

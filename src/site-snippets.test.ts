@@ -5,7 +5,7 @@ import type { AiFix } from "./site-nexus.js";
 import { addSnippets } from "./site-snippets.js";
 
 const origin = "https://bikes.example";
-const signals: SiteSignals = { robots: "found", sitemap: "absent", llmsTxt: "absent", promptTxt: "absent", agentCard: "absent", blockedBots: ["GPTBot", "ClaudeBot"] };
+const signals: SiteSignals = { robots: "found", sitemap: "absent", llmsTxt: "absent", promptTxt: "absent", agentCard: "absent", mcp: "absent", webmcp: "absent", blockedBots: ["GPTBot", "ClaudeBot"] };
 const home: PageSummary = {
   url: origin + "/", status: "checked", title: "Spoke & Wheel | Bike repairs", description: "Repairs and tune-ups in Dubai.",
   organization: "Spoke & Wheel", h1: ["Spoke & Wheel"], h2: [], types: ["Organization"], offers: [], links: [], notes: [], noindex: false,

@@ -39,7 +39,7 @@ describe("free site sample", () => {
     expect(result.selection).toHaveLength(checked);
     expect(result.selection[0]).toBe(home);
     expect(result.more).toBe(Math.min(500, total - 1) - (checked - 1));
-    expect(result.requests).toBe(checked + 5);
+    expect(result.requests).toBe(checked + 6);
     expect(result.cacheSeconds).toBe(600);
     expect(calls.filter(url => url.endsWith("robots.txt"))).toHaveLength(1);
     expect(calls.filter(url => url.endsWith("sitemap.xml"))).toHaveLength(1);
@@ -104,10 +104,10 @@ describe("free site sample", () => {
     const selection = [home, origin + "/products/kept"];
     const result = await crawlSite(origin + "/products/new", { signal, selection, fetcher });
     expect(result.selection).toEqual(selection);
-    expect(calls).toEqual([origin + "/robots.txt", origin + "/sitemap.xml", origin + "/llms.txt", origin + "/prompt.txt", origin + "/.well-known/agent-card.json", ...selection]);
+    expect(calls).toEqual([origin + "/robots.txt", origin + "/sitemap.xml", origin + "/llms.txt", origin + "/prompt.txt", origin + "/.well-known/agent-card.json", origin + "/.well-known/mcp.json", ...selection]);
     for (const bad of [[], [home, "https://elsewhere.example/"], Array(21).fill(home), [origin + "/checkout"]])
       await expect(crawlSite(home, { signal, selection: bad, fetcher })).rejects.toThrow();
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(8);
   });
 
   it("honors canonical links and keeps duplicate targets out of the stored sample", async () => {
@@ -160,7 +160,7 @@ describe("public URL and crawl policies", () => {
         '<a href="/newsfeed" rel="nofollow">More</a><a href="/hidden" hidden>Hidden</a>'),
     });
     const result = await crawlSite(home, { signal, fetcher });
-    expect(calls).toEqual([origin + "/robots.txt", home, origin + "/sitemap.xml", origin + "/llms.txt", origin + "/prompt.txt", origin + "/.well-known/agent-card.json"]);
+    expect(calls).toEqual([origin + "/robots.txt", home, origin + "/sitemap.xml", origin + "/llms.txt", origin + "/prompt.txt", origin + "/.well-known/agent-card.json", origin + "/.well-known/mcp.json"]);
     expect(result.selection).toEqual([home]);
   });
 
@@ -299,15 +299,34 @@ describe("public URL and crawl policies", () => {
       .toMatchObject({ llmsTxt: "absent", promptTxt: "absent", agentCard: "absent" });
   });
 
+  it("detects WebMCP in page source and MCP discovery files or links", async () => {
+    const inline = fake({ "/": html('<form toolname="search"></form><script>navigator.modelContext.registerTool({name:"search"})</script>') });
+    expect((await crawlSite(home, { signal, fetcher: inline.fetcher })).signals)
+      .toMatchObject({ webmcp: "found", mcp: "absent" });
+    const linked = fake({ "/": html('<link rel="mcp" href="/.well-known/mcp.json">') });
+    expect((await crawlSite(home, { signal, fetcher: linked.fetcher })).signals)
+      .toMatchObject({ webmcp: "absent", mcp: "found" });
+    const file = fake({
+      "/": html("<h1>Home</h1>"),
+      "/.well-known/mcp.json": { body: '{"name":"Shop"}', contentType: "application/json" },
+    });
+    expect((await crawlSite(home, { signal, fetcher: file.fetcher })).signals)
+      .toMatchObject({ webmcp: "absent", mcp: "found" });
+    const none = fake({ "/": html("<h1>Home</h1>") });
+    expect((await crawlSite(home, { signal, fetcher: none.fetcher })).signals)
+      .toMatchObject({ webmcp: "absent", mcp: "absent" });
+  });
+
   it("reports unreadable llms.txt, prompt.txt and agent card probes as unverified, never absent", async () => {
     const { fetcher } = fake({
       "/": html("<h1>Home</h1>"),
       "/llms.txt": { status: 503 },
       "/prompt.txt": { status: 503 },
       "/.well-known/agent-card.json": { status: 403 },
+      "/.well-known/mcp.json": { status: 503 },
     });
     const result = await crawlSite(home, { signal, fetcher });
-    expect(result.signals).toMatchObject({ llmsTxt: "unverified", promptTxt: "unverified", agentCard: "unverified" });
+    expect(result.signals).toMatchObject({ llmsTxt: "unverified", promptTxt: "unverified", agentCard: "unverified", mcp: "unverified" });
     expect(result.pages[0]?.notes).toEqual(expect.arrayContaining([
       "Couldn't read llms.txt this time.", "Couldn't read prompt.txt this time.",
     ]));
@@ -432,7 +451,7 @@ describe("sitemaps and limits", () => {
   it("reads robots, sitemap and probes before any further page and keeps them out of the page budget", async () => {
     const { fetcher, calls } = fake({ "/": html(catalog(25)) }, html("<p>Item</p>"));
     const result = await crawlSite(home, { signal, fetcher });
-    expect(calls.slice(0, 6)).toEqual(["/robots.txt", "/", "/sitemap.xml", "/llms.txt", "/prompt.txt", "/.well-known/agent-card.json"].map(path => origin + path));
+    expect(calls.slice(0, 7)).toEqual(["/robots.txt", "/", "/sitemap.xml", "/llms.txt", "/prompt.txt", "/.well-known/agent-card.json", "/.well-known/mcp.json"].map(path => origin + path));
     expect(result.signals.sitemap).toBe("absent");
   });
 
@@ -496,7 +515,7 @@ describe("sitemaps and limits", () => {
       '<!DOCTYPE urlset SYSTEM "https://other.example/o"><urlset><url><loc>/ignored</loc></url></urlset>']) {
       const { fetcher, calls } = fake({ "/": html("Home"), "/sitemap.xml": html(body) });
       expect((await crawlSite(home, { signal, fetcher })).selection).toEqual([home]);
-      expect(calls).toHaveLength(6);
+      expect(calls).toHaveLength(7);
     }
   });
 
@@ -511,8 +530,8 @@ describe("sitemaps and limits", () => {
     const { fetcher, calls, peak } = fake(files, html("<h1>Final</h1>"));
     const result = await crawlSite(home, { signal, fetcher });
     // 40 page reads share one budget; robots, sitemap, llms.txt, prompt.txt and the agent card are reserved separately.
-    expect(result.requests).toBe(45);
-    expect(calls).toHaveLength(45);
+    expect(result.requests).toBe(46);
+    expect(calls).toHaveLength(46);
     expect(peak()).toBeLessThanOrEqual(3);
     expect(result.cacheSeconds).toBe(0);
     expect(result.bytes).toBeLessThanOrEqual(48 * 1024 * 1024);
@@ -532,7 +551,7 @@ describe("sitemaps and limits", () => {
     expect(result.cacheSeconds).toBe(0);
     expect(result.selection).toEqual([home]);
     expect(result.pages.at(-1)?.reason).toContain("deadline");
-    expect(result.requests).toBeLessThanOrEqual(7);
+    expect(result.requests).toBeLessThanOrEqual(8);
   });
 });
 

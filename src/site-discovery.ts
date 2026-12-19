@@ -190,6 +190,7 @@ export function discover(html: string, page: URL) {
   let base: URL | undefined = page;
   let canonical: string | undefined;
   let noindex = false, nofollow = false, count = 0;
+  let webmcp = false, mcpLink = false;
   function walk(node: HastNode, depth: number): string {
     if (++count > 500_000 || depth > 512) return "";
     const tag = node.tagName ?? "";
@@ -201,6 +202,22 @@ export function discover(html: string, page: URL) {
     if (tag === "base" && typeof p.href === "string") base = local(p.href, page);
     if (tag === "link" && /\bcanonical\b/i.test(String(p.rel)) && typeof p.href === "string" && base)
       canonical = local(p.href, base)?.href;
+    if (tag === "link") {
+      const rel = Array.isArray(p.rel) ? p.rel.map(String) : [String(p.rel ?? "")];
+      if (rel.some(value => /\bmcp\b/iu.test(value))) mcpLink = true;
+    }
+    if (tag === "form") {
+      const tool = typeof p.toolName === "string" ? p.toolName : typeof p.toolname === "string" ? p.toolname : "";
+      if (tool.trim()) webmcp = true;
+    }
+    if (tag === "script" && typeof p.src !== "string") {
+      let source = "";
+      for (const child of node.children ?? []) {
+        if (child.type === "text" && child.value) source += child.value;
+        if (source.length > 500_000) break;
+      }
+      if (/\bmodelContext\b/u.test(source)) webmcp = true;
+    }
     if (["template", "script", "style", "noscript", "iframe", "svg"].includes(tag) ||
         p.hidden !== undefined || p.ariaHidden === true || p.ariaHidden === "true") return "";
     if (node.type === "text") return node.value?.slice(0, 100) ?? "";
@@ -219,7 +236,7 @@ export function discover(html: string, page: URL) {
     return label.slice(0, 100);
   }
   walk(tree, 0);
-  return { canonical, noindex, links: nofollow ? [] : [...links] };
+  return { canonical, noindex, links: nofollow ? [] : [...links], webmcp, mcpLink };
 }
 
 // Prefer detail pages, then category/pricing pages, then other landing pages.

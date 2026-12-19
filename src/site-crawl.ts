@@ -20,6 +20,8 @@ export interface SiteSignals {
   llmsTxt: ProbeState;
   promptTxt: ProbeState;
   agentCard: ProbeState;
+  mcp: ProbeState;
+  webmcp: ProbeState;
   blockedBots: string[];
 }
 
@@ -53,6 +55,9 @@ const MAX_TOTAL = 48 * 1024 * 1024;
 // Robots, sitemaps and probes have their own budget so page reads can never starve them.
 const META_LIMIT = 24;
 const META_BYTES = 8 * 1024 * 1024;
+// Discovery probes have a reserved share so large sitemaps cannot starve them.
+const PROBE_LIMIT = 8;
+const PROBE_BYTES = 2 * 1024 * 1024;
 const AI_BOTS = ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"];
 const CRAWL_MS = 25_000;
 const timeoutReason = "The scan deadline was reached.";
@@ -83,7 +88,7 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   const result: SiteCrawl = {
     pages: [], more: 0, requests: 0, bytes: 0, cacheSeconds: 600,
     selection: [], attemptedSelection: [], entryIsPublic: entry.pathname === "/",
-    signals: { robots: "missing", sitemap: "unverified", llmsTxt: "unverified", promptTxt: "unverified", agentCard: "unverified", blockedBots: [] },
+    signals: { robots: "missing", sitemap: "unverified", llmsTxt: "unverified", promptTxt: "unverified", agentCard: "unverified", mcp: "unverified", webmcp: "unverified", blockedBots: [] },
   };
   const notes: string[] = [];
   const truncated = new Map<string, number>();
@@ -101,6 +106,9 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   let metaRequests = 0;
   let metaBytes = 0;
   let metaReserved = 0;
+  let probeRequests = 0;
+  let probeBytes = 0;
+  let probeReserved = 0;
   let htmlRequests = 0;
   let htmlBytes = 0;
   let completed = 0;
@@ -112,22 +120,33 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   const progress = () => options.onProgress?.(completed, fixed?.length ?? PAGE_LIMIT);
   const batchSize = () => Math.min(3, Math.max(1, Math.floor((MAX_TOTAL - META_BYTES - htmlBytes) / MAX_HTML)));
 
-  // Reserve before awaiting the network. Page reads share one budget and
-  // metadata (robots, sitemaps, probes) has a separate reserved one.
+  // Reserve before awaiting the network. Page reads, robots/sitemaps and
+  // discovery probes have separate budgets, so one cannot starve another.
   async function get(url: URL, kind: Kind) {
     if (expired()) throw new Skip(timeoutReason, true);
     const meta = kind !== "html";
+    const probe = kind === "text";
     const limit = kind === "html" ? MAX_HTML : kind === "sitemap" ? MAX_SITEMAP : MAX_METADATA;
-    const room = meta ? META_BYTES - metaBytes - metaReserved : MAX_TOTAL - META_BYTES - htmlBytes - reserved;
+    const room = probe
+      ? PROBE_BYTES - probeBytes - probeReserved
+      : meta
+        ? META_BYTES - PROBE_BYTES - metaBytes - metaReserved
+        : MAX_TOTAL - META_BYTES - htmlBytes - reserved;
     const maxBytes = Math.min(limit, room);
-    if ((meta ? metaRequests >= META_LIMIT : htmlRequests >= READ_LIMIT) || maxBytes < MIN_READ) {
+    const requests = probe ? probeRequests : meta ? metaRequests : htmlRequests;
+    const requestLimit = probe ? PROBE_LIMIT : meta ? META_LIMIT - PROBE_LIMIT : READ_LIMIT;
+    if (requests >= requestLimit || maxBytes < MIN_READ) {
       throw new Skip("The shared request or byte limit was reached.", true);
     }
     result.requests++;
-    if (meta) { metaRequests++; metaReserved += maxBytes; } else { htmlRequests++; reserved += maxBytes; }
+    if (probe) { probeRequests++; probeReserved += maxBytes; }
+    else if (meta) { metaRequests++; metaReserved += maxBytes; }
+    else { htmlRequests++; reserved += maxBytes; }
     const charge = (bytes: number) => {
       result.bytes += bytes;
-      if (meta) metaBytes += bytes; else htmlBytes += bytes;
+      if (probe) probeBytes += bytes;
+      else if (meta) metaBytes += bytes;
+      else htmlBytes += bytes;
     };
     try {
       const file = await fetcher(url, { accept: accepts[kind], maxBytes, signal });
@@ -144,7 +163,9 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
       if (error instanceof Skip) throw error;
       throw new Skip(expired() ? timeoutReason : "The HTTPS request failed or timed out.", true);
     } finally {
-      if (meta) metaReserved -= maxBytes; else reserved -= maxBytes;
+      if (probe) probeReserved -= maxBytes;
+      else if (meta) metaReserved -= maxBytes;
+      else reserved -= maxBytes;
     }
   }
 
@@ -289,18 +310,24 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     // These discovery files are checked on every scan, independently of the
     // 20-page HTML sample. Run them together so one slow file cannot prevent
     // the others from being attempted.
-    const [llms, prompt, agent] = await Promise.all([
+    const [llms, prompt] = await Promise.all([
       probe("/llms.txt", text),
       probe("/prompt.txt", text),
+    ]);
+    const [agent, mcpFile] = await Promise.all([
       probe("/.well-known/agent-card.json", card),
+      probe("/.well-known/mcp.json", card),
     ]);
     result.signals.llmsTxt = llms;
     result.signals.promptTxt = prompt;
     result.signals.agentCard = agent;
+    // A rel="mcp" link in the HTML is also a discovery signal.
+    result.signals.mcp = result.signals.mcp === "found" ? "found" : mcpFile;
     if (llms === "unverified") notes.push("Couldn't read llms.txt this time.");
     if (prompt === "unverified") notes.push("Couldn't read prompt.txt this time.");
     if (agent === "unverified") notes.push("Couldn't check for an agent card this time.");
-    if (llms === "unverified" || prompt === "unverified" || agent === "unverified") result.cacheSeconds = 0;
+    if (mcpFile === "unverified") notes.push("Couldn't check for MCP discovery this time.");
+    if (llms === "unverified" || prompt === "unverified" || agent === "unverified" || mcpFile === "unverified") result.cacheSeconds = 0;
   }
 
   async function check(url: URL, initial = false): Promise<SitePage> {
@@ -315,6 +342,9 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
       if (!/^text\/html(?:\s*;|$)/i.test(file.contentType) || !file.body.trim())
         throw new Skip("No readable HTML was returned.");
       const facts = discover(file.body, url);
+      if (facts.webmcp) result.signals.webmcp = "found";
+      else if (result.signals.webmcp === "unverified") result.signals.webmcp = "absent";
+      if (facts.mcpLink) result.signals.mcp = "found";
       const noindex = facts.noindex || !!file.noindex;
       if (noindex && !initial) throw new Skip("The publisher marked this page noindex.");
       // An unlisted entry cannot supply shared links or suppress the public homepage
