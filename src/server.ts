@@ -66,6 +66,7 @@ const STATIC = new Map([
   ["/workshop/workshop.css", "workshop/workshop.css"],
   ["/workshop/LICENSE.txt", "workshop/LICENSE.txt"],
   ["/.well-known/agent-card.json", ".well-known/agent-card.json"],
+  ["/.well-known/ai-catalog.json", ".well-known/ai-catalog.json"],
 ]);
 
 /** Drop the oldest entries until the map is back at its cap. */
