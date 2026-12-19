@@ -9,6 +9,17 @@ export interface SitePage {
   notes?: string[];
   /** The entry page asked not to be indexed. Reported as evidence, never as a skip. */
   noindex?: boolean;
+  /** Characters of readable text in the raw HTML, when that is almost nothing. */
+  thinText?: number;
+  /** A canonical URL that names a different page. */
+  canonicalElsewhere?: string;
+}
+
+export interface SitemapDates {
+  urls: number;
+  dated: number;
+  distinct: number;
+  newest: string | null;
 }
 
 /** "absent" only when every candidate answered 404/410 (or a non-file page). Errors, timeouts and budget are "unverified". */
@@ -22,7 +33,13 @@ export interface SiteSignals {
   agentCard: ProbeState;
   mcp: ProbeState;
   webmcp: ProbeState;
+  /** Answer-time crawlers (search and user agents) that robots.txt blocks on a key path. */
   blockedBots: string[];
+  /** Training-only crawlers that robots.txt blocks. A choice, not an error. */
+  blockedTrainingBots?: string[];
+  /** Key paths blocked for each blocked crawler. */
+  blockedPaths?: Record<string, string[]>;
+  sitemapDates?: SitemapDates;
 }
 
 export interface SiteCrawl {
@@ -58,7 +75,32 @@ const META_BYTES = 8 * 1024 * 1024;
 // Discovery probes have a reserved share so large sitemaps cannot starve them.
 const PROBE_LIMIT = 8;
 const PROBE_BYTES = 2 * 1024 * 1024;
-const AI_BOTS = ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"];
+// Crawler roles follow OpenAEO's site checks (MIT, https://github.com/wespreadjam/openaeo).
+// Answer bots fetch pages, or build the index, when an assistant answers a question. Google-Extended
+// also controls Gemini grounding, so it counts here. Blocking a training-only bot is a publisher's choice.
+export const ANSWER_BOTS = [
+  "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Perplexity-User", "Claude-SearchBot", "Claude-User",
+  "Googlebot", "Google-Extended", "Bingbot", "DuckAssistBot", "MistralAI-User",
+];
+export const TRAINING_BOTS = ["GPTBot", "ClaudeBot", "Meta-ExternalAgent", "Amazonbot", "Applebot-Extended"];
+const KEY_PATHS = ["/", "/pricing", "/blog/", "/docs/"];
+/** Below this many characters of readable text, the raw HTML is effectively empty for crawlers without JavaScript. */
+export const THIN_TEXT = 200;
+
+export function readableLength(html: string) {
+  return html
+    .replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&[a-z#0-9]+;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim().length;
+}
+
+const samePage = (a: string, b: string) => {
+  const clean = (href: string) => { const url = new URL(href); url.hash = ""; return url.href.replace(/\/$/, ""); };
+  try { return clean(a) === clean(b); } catch { return a === b; }
+};
 const CRAWL_MS = 25_000;
 const timeoutReason = "The scan deadline was reached.";
 const unsafeRedirect = "The redirect left the allowed site or URL format.";
@@ -197,7 +239,14 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   }
 
   function adopt(rules: ReturnType<typeof robotPolicy>) {
-    result.signals.blockedBots = AI_BOTS.filter(bot => rules.blocks(bot));
+    const blockedPaths: Record<string, string[]> = {};
+    for (const bot of [...ANSWER_BOTS, ...TRAINING_BOTS]) {
+      const paths = KEY_PATHS.filter(path => rules.blocks(bot, path));
+      if (paths.length) blockedPaths[bot] = paths;
+    }
+    result.signals.blockedBots = ANSWER_BOTS.filter(bot => blockedPaths[bot]);
+    result.signals.blockedTrainingBots = TRAINING_BOTS.filter(bot => blockedPaths[bot]);
+    result.signals.blockedPaths = blockedPaths;
     return rules;
   }
 
@@ -262,6 +311,8 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     const queue = [...policy.maps, new URL("/sitemap.xml", home).href];
     let count = 0;
     let found = false;
+    const dates: string[] = [];
+    let listed = 0;
     let unverified = policy.mapRejected || (policy.maps.length === 0 && result.signals.robots === "unavailable");
     while (queue.length && count < 4 && discovered < 2000 && !expired()) {
       const map = queue.shift()!;
@@ -278,6 +329,8 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
       try {
         const links = sitemapLinks(file.body, url, truncated.has(url.href));
         if (links.valid || links.pages.length || links.maps.length) found = true;
+        listed += links.pages.length;
+        dates.push(...links.lastmods);
         for (const href of links.pages) consider(href, true);
         queue.unshift(...rankCandidates(links.maps));
       } catch {
@@ -287,6 +340,10 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     }
     if (queue.length && !found) unverified = true;
     result.signals.sitemap = found ? "found" : unverified || expired() ? "unverified" : "absent";
+    if (found && listed) {
+      const sorted = [...new Set(dates)].sort();
+      result.signals.sitemapDates = { urls: listed, dated: dates.length, distinct: sorted.length, newest: sorted.at(-1) ?? null };
+    }
     if (result.signals.sitemap === "unverified") {
       result.cacheSeconds = 0;
       notes.push("Couldn't read the sitemap this time.");
@@ -362,6 +419,9 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
       const page: SitePage = { url: url.href, html: file.body };
       if (cut) page.notes = [`Page truncated at ${Number((cut / 1048576).toFixed(1))} MB`];
       if (noindex) page.noindex = true;
+      const chars = readableLength(file.body);
+      if (chars < THIN_TEXT) page.thinText = chars;
+      if (facts.canonical && !samePage(facts.canonical, url.href)) page.canonicalElsewhere = facts.canonical;
       return page;
     } catch (error) {
       result.cacheSeconds = 0;

@@ -173,4 +173,17 @@ describe("site evidence", () => {
     expect(result.findings[0]?.evidence).toHaveLength(3);
     expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(80 * 1024);
   });
+
+  it("turns crawl page flags into JavaScript and canonical findings", () => {
+    const page = "https://shop.example/pricing";
+    const { findings } = analyzeSite([{
+      url: page, html: "<h1>Pricing</h1>", thinText: 7, canonicalElsewhere: "https://shop.example/plans?x=1",
+    }]);
+    expect(findings.find(item => item.id === "thin-html")).toMatchObject({
+      category: "discovery", severity: "medium", urls: [page],
+      evidence: [expect.stringContaining("Only 7 characters")],
+    });
+    expect(findings.find(item => item.id === "canonical-elsewhere")?.evidence[0])
+      .toContain("https://shop.example/plans.");
+  });
 });
