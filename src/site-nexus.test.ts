@@ -4,7 +4,7 @@ import type { PageSummary } from "./site-evidence.js";
 import { buildPrompt, parseReview, rulePillars, type Pillars, type ReviewInput } from "./site-nexus.js";
 
 const origin = "https://shop.example";
-const signals: SiteSignals = { robots: "found", sitemap: "found", llmsTxt: "absent", agentCard: "absent", blockedBots: [] };
+const signals: SiteSignals = { robots: "found", sitemap: "found", llmsTxt: "absent", promptTxt: "absent", agentCard: "absent", blockedBots: [] };
 const page = (path: string, extra: Partial<PageSummary> = {}): PageSummary => ({
   url: origin + path, status: "checked", title: "Page " + path, description: "", organization: "", h1: [], h2: [],
   types: [], offers: [], links: [], notes: [], noindex: false, ...extra,

@@ -249,6 +249,31 @@ function showPages(pages) {
   }
 }
 
+const DISCOVERY_FILES = [
+  ["llmsTxt", "/llms.txt"],
+  ["promptTxt", "/prompt.txt"],
+  ["sitemap", "/sitemap.xml"],
+  ["agentCard", "/.well-known/agent-card.json"],
+];
+const FILE_STATE = { found: "Found", absent: "Not found", unverified: "Couldn't check" };
+
+function showFiles(signals) {
+  const section = $("files");
+  const body = $("files-body");
+  body.replaceChildren();
+  if (!signals || typeof signals !== "object") {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  for (const [key, path] of DISCOVERY_FILES) {
+    const state = typeof signals[key] === "string" && Object.hasOwn(FILE_STATE, signals[key]) ? signals[key] : "unverified";
+    const row = add(body, "tr");
+    add(row, "td", path, "page-title");
+    add(row, "td", FILE_STATE[state], state === "found" ? "state" : "state skipped");
+  }
+}
+
 /** Fill in the report. `deps.download(name, content, type)` saves a file. */
 export function showReport(url, report, deps) {
   const pages = Array.isArray(report.pages) ? report.pages.filter(page => page && typeof page.url === "string") : [];
@@ -291,6 +316,7 @@ export function showReport(url, report, deps) {
 
   $("pages-summary").textContent = `Pages we checked (${pages.length})`;
   showPages(pages);
+  showFiles(report.signals);
   $("model-note").textContent = report.analysis === "nexus"
     ? `Checked by ${text(report.model) || "an AI model"} on Fireworks`
     : "Checked with automated rules";

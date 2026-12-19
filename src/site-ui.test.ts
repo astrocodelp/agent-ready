@@ -12,6 +12,7 @@ const event = (body: object) => JSON.stringify(body) + "\n";
 const snippet = { file: "product.html", lang: "html", where: "In <head>", code: '<img src="x" onerror="alert(1)">\n<script>throw 1</script>' };
 const report = {
   checkedAt: "2026-12-16T00:00:00Z", cached: false, more: 3, analysis: "nexus", model: "test-model",
+  signals: { robots: "found", sitemap: "found", llmsTxt: "absent", promptTxt: "unverified", agentCard: "found", blockedBots: [] },
   pages: [
     { url: shop, title: '<b>Home</b>', status: "checked", offers: 2, evidence: [] },
     { url: shop + "cart", title: "", status: "skipped", reason: "Blocked by robots.txt", offers: 0, evidence: [] },
@@ -162,6 +163,10 @@ describe("report page", () => {
     expect(get("report").querySelector("img, script, b, i")).toBeNull();
     expect(get("pages-summary").textContent).toBe("Pages we checked (2)");
     expect(get("pages-body").textContent).toContain("Blocked by robots.txt");
+    expect(get("files").hidden).toBe(false);
+    expect(get("files-body").textContent).toContain("/prompt.txt");
+    expect(get("files-body").textContent).toContain("Couldn't check");
+    expect(get("files-body").textContent).toContain("/.well-known/agent-card.json");
     expect(get("model-note").textContent).toBe("Checked by test-model on Fireworks");
     expect(doc.activeElement).toBe(get("report-title"));
   });

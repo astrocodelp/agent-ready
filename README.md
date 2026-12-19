@@ -22,9 +22,10 @@ The project builds on an earlier Agent Ready prototype. During the event we adde
 ## How a site check works
 
 1. The server reads the entered page, the homepage and further pages found through the sitemap and the site's navigation links, up to 20 pages in total (`PAGE_LIMIT` in `src/site-crawl.ts`). It respects `robots.txt`, reads public HTML only, never runs page scripts and skips private, transactional and noindex pages.
-2. Rule checks compare visible prices and structured data, look for buying links and terms, and check `llms.txt`, the sitemap and AI crawler rules in `robots.txt`.
-3. When `NEXUS_API_KEY` is set, Fireworks Nexus judges Discover, List and Buy by default and writes the fix titles and explanations. Without a key, or when Nexus is unavailable, over budget or times out, the report falls back to the rule-based verdicts. `report.analysis` is `"nexus"` or `"rules"`.
-4. Snippets for each fix (JSON-LD, `llms.txt`, `sitemap.xml`, `robots.txt` changes) are generated from the pages that were read. `report.bundle` holds the files for **Download all fixes**, which adds a `README.md` listing every fix.
+2. Every scan also checks `/llms.txt`, `/prompt.txt`, `/sitemap.xml` and `/.well-known/agent-card.json`, outside the 20-page sample. Their found, absent or unverified states are returned in `report.signals` and shown in the report.
+3. Rule checks compare visible prices and structured data, look for buying links and terms, and check `llms.txt`, the sitemap and AI crawler rules in `robots.txt`.
+4. When `NEXUS_API_KEY` is set, Fireworks Nexus judges Discover, List and Buy by default and writes the fix titles and explanations. Without a key, or when Nexus is unavailable, over budget or times out, the report falls back to the rule-based verdicts. `report.analysis` is `"nexus"` or `"rules"`.
+5. Snippets for each fix (JSON-LD, `llms.txt`, `sitemap.xml`, `robots.txt` changes) are generated from the pages that were read. `report.bundle` holds the files for **Download all fixes**, which adds a `README.md` listing every fix.
 
 The page sample is fixed for 24 hours per site, and complete reports are cached for up to ten minutes. Details, limits and spend controls are in [docs/site-scan-plan.md](docs/site-scan-plan.md).
 
@@ -61,7 +62,7 @@ node dist/cli.js fix https://example.com --only llms,webmcp --out out
 | `GET /api/status` | Available draft types and model availability. |
 | `POST /api/a2a` | A2A JSON-RPC `SendMessage` (`A2A-Version: 1.0`) using the [agent card](public/.well-known/agent-card.json). Send a public URL for a single-page check or `hello` to test the connection. |
 
-The site report contains `pages`, `findings` (each with a `category` of `catalog`, `journey` or `discovery`, severity, evidence and an optional `snippet`), `pillars`, `aiFixes`, `bundle`, `analysis`, `model`, `more` and `checkedAt`.
+The site report contains `pages`, `signals` (the discovery-file states), `findings` (each with a `category` of `catalog`, `journey` or `discovery`, severity, evidence and an optional `snippet`), `pillars`, `aiFixes`, `bundle`, `analysis`, `model`, `more` and `checkedAt`.
 
 ## Configuration
 

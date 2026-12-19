@@ -18,6 +18,7 @@ export interface SiteSignals {
   robots: "found" | "missing" | "unavailable";
   sitemap: ProbeState;
   llmsTxt: ProbeState;
+  promptTxt: ProbeState;
   agentCard: ProbeState;
   blockedBots: string[];
 }
@@ -50,7 +51,7 @@ const MAX_METADATA = 512 * 1024;
 const MIN_READ = 16 * 1024;
 const MAX_TOTAL = 48 * 1024 * 1024;
 // Robots, sitemaps and probes have their own budget so page reads can never starve them.
-const META_LIMIT = 14;
+const META_LIMIT = 24;
 const META_BYTES = 8 * 1024 * 1024;
 const AI_BOTS = ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"];
 const CRAWL_MS = 25_000;
@@ -82,7 +83,7 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
   const result: SiteCrawl = {
     pages: [], more: 0, requests: 0, bytes: 0, cacheSeconds: 600,
     selection: [], attemptedSelection: [], entryIsPublic: entry.pathname === "/",
-    signals: { robots: "missing", sitemap: "unverified", llmsTxt: "unverified", agentCard: "unverified", blockedBots: [] },
+    signals: { robots: "missing", sitemap: "unverified", llmsTxt: "unverified", promptTxt: "unverified", agentCard: "unverified", blockedBots: [] },
   };
   const notes: string[] = [];
   const truncated = new Map<string, number>();
@@ -240,7 +241,7 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     const queue = [...policy.maps, new URL("/sitemap.xml", home).href];
     let count = 0;
     let found = false;
-    let unverified = policy.maps.length === 0 && result.signals.robots === "unavailable";
+    let unverified = policy.mapRejected || (policy.maps.length === 0 && result.signals.robots === "unavailable");
     while (queue.length && count < 4 && discovered < 2000 && !expired()) {
       const map = queue.shift()!;
       if (visited.has(map)) continue;
@@ -255,7 +256,7 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
       if (file.status !== 200) { unverified = true; continue; }
       try {
         const links = sitemapLinks(file.body, url, truncated.has(url.href));
-        if (links.pages.length || links.maps.length) found = true;
+        if (links.valid || links.pages.length || links.maps.length) found = true;
         for (const href of links.pages) consider(href, true);
         queue.unshift(...rankCandidates(links.maps));
       } catch {
@@ -285,13 +286,21 @@ export async function crawlSite(input: string, options: CrawlOptions): Promise<S
     const card = (file: { body: string }) => {
       try { const data = JSON.parse(file.body); return !!data && typeof data === "object"; } catch { return false; }
     };
-    const llms = await probe("/llms.txt", text);
-    const agent = await probe("/.well-known/agent-card.json", card);
+    // These discovery files are checked on every scan, independently of the
+    // 20-page HTML sample. Run them together so one slow file cannot prevent
+    // the others from being attempted.
+    const [llms, prompt, agent] = await Promise.all([
+      probe("/llms.txt", text),
+      probe("/prompt.txt", text),
+      probe("/.well-known/agent-card.json", card),
+    ]);
     result.signals.llmsTxt = llms;
+    result.signals.promptTxt = prompt;
     result.signals.agentCard = agent;
     if (llms === "unverified") notes.push("Couldn't read llms.txt this time.");
+    if (prompt === "unverified") notes.push("Couldn't read prompt.txt this time.");
     if (agent === "unverified") notes.push("Couldn't check for an agent card this time.");
-    if (llms === "unverified" || agent === "unverified") result.cacheSeconds = 0;
+    if (llms === "unverified" || prompt === "unverified" || agent === "unverified") result.cacheSeconds = 0;
   }
 
   async function check(url: URL, initial = false): Promise<SitePage> {

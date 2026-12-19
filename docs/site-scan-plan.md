@@ -10,7 +10,7 @@ When the model and the rules both report on the same file, one card shows the mo
 
 ## Choosing pages
 
-The [crawler](../src/site-crawl.ts) reads the entered page and the homepage, then fills the sample from the sitemap and links on the pages it has read, up to 20 pages in total (`PAGE_LIMIT`). [Discovery](../src/site-discovery.ts) ranks product, service, pricing and category pages ahead of other pages, takes turns across categories, strips tracking parameters and avoids repeated paths.
+The [crawler](../src/site-crawl.ts) reads the entered page and the homepage, then fills the sample from the sitemap and links on the pages it has read, up to 20 pages in total (`PAGE_LIMIT`). [Discovery](../src/site-discovery.ts) ranks product, service, pricing and category pages ahead of other pages, takes turns across categories, strips tracking parameters and avoids repeated paths. Every scan also checks `/llms.txt`, `/prompt.txt`, `/sitemap.xml` and `/.well-known/agent-card.json` outside that page budget; `report.signals` records whether each was found, absent or unverified.
 
 - One site per job. Redirects must stay on the same site (a single `www` change is allowed) and follow that host's robots rules.
 - Public HTTPS reads only. Skip restricted, private, transactional and noindex pages. Never send cookies, run scripts, submit forms or place an order.

@@ -20,6 +20,20 @@ const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 const clip = (text: string, length: number) => text.length > length ? text.slice(0, length - 1).trimEnd() + "…" : text;
 
+// Model fixes must not contradict the deterministic crawl. A sitemap can need
+// improvement without being absent, so only reject claims that it is missing
+// or needs to be created.
+const missingSitemap = new RegExp(String.raw`(?:\b(?:no|missing|without|lack(?:s|ing)?)\s+(?:a\s+)?sitemap(?:\.xml)?\b|\bsitemap(?:\.xml)?\s+(?:is\s+|was\s+)?(?:missing|absent|not\s+found|unavailable)(?=\s*[.!?]|\s*$)|\b(?:publish|create|generate|set\s+up|add)\s+(?:a\s+)?sitemap(?:\.xml)?\b)`, "i");
+const missingLlms = new RegExp(String.raw`(?:\b(?:no|missing|without|lack(?:s|ing)?)\s+(?:an?\s+)?llms\.?txt\b|\bllms\.?txt\s+(?:is\s+|was\s+)?(?:missing|absent|not\s+found|unavailable)(?=\s*[.!?]|\s*$)|\b(?:publish|create|generate|set\s+up|add)\s+(?:an?\s+)?llms\.?txt\b)`, "i");
+const missingPrompt = new RegExp(String.raw`(?:\b(?:no|missing|without|lack(?:s|ing)?)\s+(?:a\s+)?prompt\.?txt\b|\bprompt\.?txt\s+(?:is\s+|was\s+)?(?:missing|absent|not\s+found|unavailable)(?=\s*[.!?]|\s*$)|\b(?:publish|create|generate|set\s+up|add)\s+(?:a\s+)?prompt\.?txt\b)`, "i");
+
+function contradictsSignals(fix: AiFix, signals: SiteSignals) {
+  const text = fix.title + " " + fix.why;
+  return (signals.sitemap !== "absent" && missingSitemap.test(text)) ||
+    (signals.llmsTxt !== "absent" && missingLlms.test(text)) ||
+    (signals.promptTxt !== "absent" && missingPrompt.test(text));
+}
+
 function businessName(summaries: PageSummary[], origin: string) {
   const known = summaries.find(page => page.organization)?.organization;
   if (known) return known;
@@ -201,7 +215,7 @@ export function addSnippets(input: {
     finding.snippet = snippets[0];
   }
 
-  const fixes = input.fixes.map(fix => {
+  const fixes = input.fixes.filter(fix => !contradictsSignals(fix, signals)).map(fix => {
     const text = fix.title + " " + fix.why;
     const kind = fixKeywords.find(([pattern]) => pattern.test(text))?.[1]
       ?? findings.filter(finding => finding.urls.some(url => fix.pages.includes(url)) && findingKinds[finding.id])

@@ -50,6 +50,7 @@ describe("site review budget and evidence", () => {
     expect(report.more).toBe(16);
     expect(report.analysis).toBe("nexus");
     expect(report.model).toBe("test-model");
+    expect(report.signals).toMatchObject({ sitemap: "absent", llmsTxt: "absent", promptTxt: "absent", agentCard: "absent" });
     expect(report.pillars).toEqual({
       discover: verdict("Readable, no llms.txt.", "pass"), list: verdict("Repair kit is listed."), buy: verdict("No booking link."),
     });
@@ -74,6 +75,33 @@ describe("site review budget and evidence", () => {
     expect(String(init?.body)).not.toMatch(/cookie|authorization|test-model/i);
     expect(canReview({apiKey:"k",model:"unknown"})).toBe(false);
     expect(canReview({apiKey:"k",baseUrl:"https://unknown.example/"})).toBe(false);
+  });
+
+  it("does not propose a sitemap when a non-XML sitemap index is readable", async () => {
+    const fetcher: Fetcher = async (u: URL) => {
+      const base = { status: 200, privateResponse: false, cacheSeconds: 600 };
+      if (u.pathname === "/robots.txt") {
+        return { ...base, contentType: "text/plain", body: `User-agent: *\nAllow: /\nSitemap: ${url}sitemap.xml` };
+      }
+      if (u.pathname === "/sitemap.xml") {
+        return { ...base, contentType: "text/html", body: '<?xml version="1.0" encoding="UTF-8"?>' +
+          '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+          `<sitemap><loc>${url}sitemap_pages.phtml</loc></sitemap>` +
+          `<sitemap><loc>${url}sitemap_products.phtml?page=1</loc></sitemap></sitemapindex>` };
+      }
+      if (u.pathname === "/sitemap_pages.phtml" || u.pathname === "/sitemap_products.phtml") {
+        return { ...base, contentType: "text/html", body: '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+          `<url><loc>${url}products/item-0</loc></url></urlset>` };
+      }
+      if (/txt$|xml$|agent-card/.test(u.pathname)) return { ...base, status: 404, contentType: "text/plain", body: "" };
+      return { ...base, contentType: "text/html", body: listing() };
+    };
+    const report = await createSiteScanner({ store: memoryStore(), fetcher, nexus: null, dailyReviews: 1 })(
+      { url, nexus: false }, "visitor", signal,
+    );
+    expect(report.signals.sitemap).toBe("found");
+    expect(report.findings.map(finding => finding.id)).not.toContain("sitemap");
+    expect(report.bundle.map(file => file.file)).not.toContain("sitemap.xml");
   });
 
   it("runs Nexus by default and skips it only when explicitly declined", async () => {
@@ -116,7 +144,7 @@ describe("site review budget and evidence", () => {
     expect(first.analysis).toBe("rules");
     expect(provider).not.toHaveBeenCalled();
     expect((await run(false)).cached).toBe(true);
-    expect(fetcher).toHaveBeenCalledTimes(24);
+    expect(fetcher).toHaveBeenCalledTimes(25);
     expect((await run()).cached).toBe(false);
     expect((await run()).cached).toBe(true);
     expect(provider).toHaveBeenCalledTimes(1);
@@ -129,7 +157,7 @@ describe("site review budget and evidence", () => {
     const jobs = await Promise.all([run(),other({url,nexus:true},"visitor2",signal)]);
     expect(jobs.filter(r => r.cached)).toHaveLength(1);
     expect(provider).toHaveBeenCalledTimes(1);
-    expect(fetcher).toHaveBeenCalledTimes(24);
+    expect(fetcher).toHaveBeenCalledTimes(25);
     expect((await run(false, "https://www.catalog.example/")).pages[0]?.url).toBe("https://www.catalog.example/");
   });
 

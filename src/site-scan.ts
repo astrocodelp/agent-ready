@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { digest } from "./core/card.js";
 import type { Fetcher } from "./fetcher.js";
 import type { NexusConfig } from "./nexus.js";
-import { crawlSite, normalizeSiteUrl, PAGE_LIMIT } from "./site-crawl.js";
+import { crawlSite, normalizeSiteUrl, PAGE_LIMIT, type SiteSignals } from "./site-crawl.js";
 import { analyzeSite, type SiteFinding, type SitePage } from "./site-evidence.js";
 import {
   canReview, MODEL_RESERVATION, type AiFix, type Pillars, type Review, reviewSite, REVIEW_VERSION, RULES_VERSION,
@@ -23,6 +23,7 @@ export interface SiteReport {
   cached: boolean;
   more: number;
   pages: SitePage[];
+  signals: SiteSignals;
   findings: SiteFinding[];
   pillars: Pillars;
   aiFixes: AiFix[];
@@ -79,7 +80,7 @@ export function createSiteScanner({ store, nexus, fetcher, dailyReviews }: SiteO
     const quota = PREFIX + "domain:" + host;
     const visitor = digest(client);
     const lock = base + ":lock";
-    const sampleKey = base + ":sample:v2";
+    const sampleKey = base + ":sample:v3";
     const reviewing = input.nexus && canReview(nexus);
     const mode = reviewing ? REVIEW_VERSION : RULES_VERSION;
     const reportKey = (sample: Sample) => base + ":report:" + mode + ":" + digest([sample.urls, sample.expires]);
@@ -166,7 +167,7 @@ export function createSiteScanner({ store, nexus, fetcher, dailyReviews }: SiteO
       });
       const report: SiteReport = {
         cached: false, checkedAt: new Date(collectedAt).toISOString(),
-        more: Math.max(crawl.more, sample?.more ?? 0), pages, findings: enriched.findings,
+        more: Math.max(crawl.more, sample?.more ?? 0), pages, signals: crawl.signals, findings: enriched.findings,
         pillars: review?.pillars ?? rulePillars(brief), aiFixes: enriched.fixes, bundle: enriched.bundle,
         analysis: review ? "nexus" : "rules", model: review ? model : null, analysisCached,
       };

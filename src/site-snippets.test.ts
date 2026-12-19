@@ -5,7 +5,7 @@ import type { AiFix } from "./site-nexus.js";
 import { addSnippets } from "./site-snippets.js";
 
 const origin = "https://bikes.example";
-const signals: SiteSignals = { robots: "found", sitemap: "absent", llmsTxt: "absent", agentCard: "absent", blockedBots: ["GPTBot", "ClaudeBot"] };
+const signals: SiteSignals = { robots: "found", sitemap: "absent", llmsTxt: "absent", promptTxt: "absent", agentCard: "absent", blockedBots: ["GPTBot", "ClaudeBot"] };
 const home: PageSummary = {
   url: origin + "/", status: "checked", title: "Spoke & Wheel | Bike repairs", description: "Repairs and tune-ups in Dubai.",
   organization: "Spoke & Wheel", h1: ["Spoke & Wheel"], h2: [], types: ["Organization"], offers: [], links: [], notes: [], noindex: false,
@@ -104,6 +104,22 @@ describe("deterministic fix snippets", () => {
     ];
     const result = run([finding("price", [kit.url])], fixes).fixes;
     expect(result.map(fix => fix.snippet?.file)).toEqual(["llms.txt", "links/services-tune-up.html", "jsonld/products-kit.json", undefined]);
+  });
+
+  it("drops model fixes that claim a discovered or unverified site file is missing", () => {
+    const fixes: AiFix[] = [
+      { title: "Publish a sitemap and llms.txt", why: "No sitemap or llms.txt was found.", pages: [], severity: "high" },
+      { title: "Publish a prompt.txt", why: "No prompt.txt was found.", pages: [], severity: "low" },
+      { title: "Add product URLs to your sitemap", why: "Your sitemap is missing product URLs.", pages: [], severity: "medium" },
+    ];
+    for (const state of ["found", "unverified"] as const) {
+      const result = addSnippets({
+        entry: origin + "/", summaries: [home], findings: [], fixes,
+        signals: { ...signals, sitemap: state, llmsTxt: state, promptTxt: state, blockedBots: [] },
+      });
+      expect(result.fixes.map(fix => fix.title)).toEqual(["Add product URLs to your sitemap"]);
+      expect(result.fixes[0]?.snippet?.file).toBe("sitemap.xml");
+    }
   });
 
   it("returns one deduplicated bundle file per path", () => {

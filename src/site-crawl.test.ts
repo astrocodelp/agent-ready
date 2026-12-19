@@ -39,7 +39,7 @@ describe("free site sample", () => {
     expect(result.selection).toHaveLength(checked);
     expect(result.selection[0]).toBe(home);
     expect(result.more).toBe(Math.min(500, total - 1) - (checked - 1));
-    expect(result.requests).toBe(checked + 1 + 1 + 2);
+    expect(result.requests).toBe(checked + 5);
     expect(result.cacheSeconds).toBe(600);
     expect(calls.filter(url => url.endsWith("robots.txt"))).toHaveLength(1);
     expect(calls.filter(url => url.endsWith("sitemap.xml"))).toHaveLength(1);
@@ -104,10 +104,10 @@ describe("free site sample", () => {
     const selection = [home, origin + "/products/kept"];
     const result = await crawlSite(origin + "/products/new", { signal, selection, fetcher });
     expect(result.selection).toEqual(selection);
-    expect(calls).toEqual([origin + "/robots.txt", origin + "/sitemap.xml", origin + "/llms.txt", origin + "/.well-known/agent-card.json", ...selection]);
+    expect(calls).toEqual([origin + "/robots.txt", origin + "/sitemap.xml", origin + "/llms.txt", origin + "/prompt.txt", origin + "/.well-known/agent-card.json", ...selection]);
     for (const bad of [[], [home, "https://elsewhere.example/"], Array(21).fill(home), [origin + "/checkout"]])
       await expect(crawlSite(home, { signal, selection: bad, fetcher })).rejects.toThrow();
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(7);
   });
 
   it("honors canonical links and keeps duplicate targets out of the stored sample", async () => {
@@ -160,7 +160,7 @@ describe("public URL and crawl policies", () => {
         '<a href="/newsfeed" rel="nofollow">More</a><a href="/hidden" hidden>Hidden</a>'),
     });
     const result = await crawlSite(home, { signal, fetcher });
-    expect(calls).toEqual([origin + "/robots.txt", home, origin + "/sitemap.xml", origin + "/llms.txt", origin + "/.well-known/agent-card.json"]);
+    expect(calls).toEqual([origin + "/robots.txt", home, origin + "/sitemap.xml", origin + "/llms.txt", origin + "/prompt.txt", origin + "/.well-known/agent-card.json"]);
     expect(result.selection).toEqual([home]);
   });
 
@@ -280,23 +280,37 @@ describe("public URL and crawl policies", () => {
     expect(result.selection).toEqual([home]);
   });
 
-  it("detects llms.txt and an agent card without treating HTML as either", async () => {
+  it("detects llms.txt, prompt.txt and an agent card without treating HTML as any of them", async () => {
     const { fetcher } = fake({
       "/": html("<h1>Home</h1>"),
       "/llms.txt": { ...robots("# Shop"), contentType: "text/plain" },
+      "/prompt.txt": { ...robots("Help shoppers choose."), contentType: "text/plain" },
       "/.well-known/agent-card.json": { body: "{\"name\":\"Shop\"}", contentType: "application/json" },
     });
     const result = await crawlSite(home, { signal, fetcher });
-    expect(result.signals).toMatchObject({ llmsTxt: "found", agentCard: "found", sitemap: "absent" });
-    const html404 = fake({ "/": html("<h1>Home</h1>"), "/llms.txt": html("<h1>Not found</h1>"), "/.well-known/agent-card.json": html("<h1>x</h1>") });
-    expect((await crawlSite(home, { signal, fetcher: html404.fetcher })).signals).toMatchObject({ llmsTxt: "absent", agentCard: "absent" });
+    expect(result.signals).toMatchObject({ llmsTxt: "found", promptTxt: "found", agentCard: "found", sitemap: "absent" });
+    const html404 = fake({
+      "/": html("<h1>Home</h1>"),
+      "/llms.txt": html("<h1>Not found</h1>"),
+      "/prompt.txt": html("<h1>Not found</h1>"),
+      "/.well-known/agent-card.json": html("<h1>x</h1>"),
+    });
+    expect((await crawlSite(home, { signal, fetcher: html404.fetcher })).signals)
+      .toMatchObject({ llmsTxt: "absent", promptTxt: "absent", agentCard: "absent" });
   });
 
-  it("reports unreadable llms.txt and agent card probes as unverified, never absent", async () => {
-    const { fetcher } = fake({ "/": html("<h1>Home</h1>"), "/llms.txt": { status: 503 }, "/.well-known/agent-card.json": { status: 403 } });
+  it("reports unreadable llms.txt, prompt.txt and agent card probes as unverified, never absent", async () => {
+    const { fetcher } = fake({
+      "/": html("<h1>Home</h1>"),
+      "/llms.txt": { status: 503 },
+      "/prompt.txt": { status: 503 },
+      "/.well-known/agent-card.json": { status: 403 },
+    });
     const result = await crawlSite(home, { signal, fetcher });
-    expect(result.signals).toMatchObject({ llmsTxt: "unverified", agentCard: "unverified" });
-    expect(result.pages[0]?.notes).toEqual(expect.arrayContaining(["Couldn't read llms.txt this time."]));
+    expect(result.signals).toMatchObject({ llmsTxt: "unverified", promptTxt: "unverified", agentCard: "unverified" });
+    expect(result.pages[0]?.notes).toEqual(expect.arrayContaining([
+      "Couldn't read llms.txt this time.", "Couldn't read prompt.txt this time.",
+    ]));
     expect(result.cacheSeconds).toBe(0);
   });
 
@@ -403,10 +417,22 @@ describe("sitemaps and limits", () => {
     expect((await crawlSite(home, { signal, fetcher: noRobots.fetcher })).signals.sitemap).toBe("unverified");
   });
 
+  it("does not call a sitemap missing when robots lists one the crawler cannot safely read", async () => {
+    for (const sitemap of ["https://other.example/sitemap.xml", origin + "/sitemap.xml?token=secret"]) {
+      const { fetcher } = fake({
+        "/": html("<h1>Home</h1>"),
+        "/robots.txt": robots("Sitemap: " + sitemap),
+        "/sitemap.xml": { status: 404 },
+      });
+      const result = await crawlSite(home, { signal, fetcher });
+      expect(result.signals.sitemap).toBe("unverified");
+    }
+  });
+
   it("reads robots, sitemap and probes before any further page and keeps them out of the page budget", async () => {
     const { fetcher, calls } = fake({ "/": html(catalog(25)) }, html("<p>Item</p>"));
     const result = await crawlSite(home, { signal, fetcher });
-    expect(calls.slice(0, 5)).toEqual(["/robots.txt", "/", "/sitemap.xml", "/llms.txt", "/.well-known/agent-card.json"].map(path => origin + path));
+    expect(calls.slice(0, 6)).toEqual(["/robots.txt", "/", "/sitemap.xml", "/llms.txt", "/prompt.txt", "/.well-known/agent-card.json"].map(path => origin + path));
     expect(result.signals.sitemap).toBe("absent");
   });
 
@@ -425,12 +451,52 @@ describe("sitemaps and limits", () => {
     expect(calls.some(path => /other|unwanted|checkout/.test(path))).toBe(false);
   });
 
+  it("reads sitemap indexes with non-XML and paginated child sitemap URLs", async () => {
+    const index = '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      "<sitemap><loc>" + origin + "/sitemap_pages.phtml</loc></sitemap>" +
+      "<sitemap><loc>" + origin + "/sitemap_products.phtml?page=1</loc></sitemap>" +
+      "</sitemapindex>";
+    const pages = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      "<url><loc>" + origin + "/products/from-pages</loc></url></urlset>";
+    const products = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      "<url><loc>" + origin + "/products/from-products</loc></url></urlset>";
+    const { fetcher, calls } = fake({
+      "/": html("<h1>Home</h1>"),
+      "/robots.txt": robots("Sitemap: " + origin + "/sitemap.xml"),
+      "/sitemap.xml": { body: index, contentType: "text/html; charset=ISO-8859-7" },
+      "/sitemap_pages.phtml": { body: pages, contentType: "text/html; charset=ISO-8859-7" },
+      "/sitemap_products.phtml": { body: products, contentType: "text/html; charset=ISO-8859-7" },
+    }, html("<h1>Product</h1>"));
+    const result = await crawlSite(home, { signal, fetcher });
+    expect(result.signals.sitemap).toBe("found");
+    expect(result.selection).toEqual(expect.arrayContaining([
+      home, origin + "/products/from-pages", origin + "/products/from-products",
+    ]));
+    expect(calls).toContain(origin + "/sitemap_pages.phtml");
+    expect(calls).toContain(origin + "/sitemap_products.phtml?page=1");
+  });
+
+  it("does not call a readable sitemap missing when none of its URLs can be crawled", async () => {
+    const documents = [
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',
+      '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+        "<sitemap><loc>https://other.example/sitemap.xml</loc></sitemap></sitemapindex>",
+    ];
+    for (const body of documents) {
+      const { fetcher } = fake({ "/": html("<h1>Home</h1>"), "/sitemap.xml": html(body) });
+      const result = await crawlSite(home, { signal, fetcher });
+      expect(result.signals.sitemap).toBe("found");
+      expect(result.selection).toEqual([home]);
+    }
+  });
+
   it("does not use malformed sitemaps or XML document type declarations", async () => {
     for (const body of ["<urlset><url><loc>/ignored</loc></url>",
       '<!DOCTYPE urlset SYSTEM "https://other.example/o"><urlset><url><loc>/ignored</loc></url></urlset>']) {
       const { fetcher, calls } = fake({ "/": html("Home"), "/sitemap.xml": html(body) });
       expect((await crawlSite(home, { signal, fetcher })).selection).toEqual([home]);
-      expect(calls).toHaveLength(5);
+      expect(calls).toHaveLength(6);
     }
   });
 
@@ -444,9 +510,9 @@ describe("sitemaps and limits", () => {
     }
     const { fetcher, calls, peak } = fake(files, html("<h1>Final</h1>"));
     const result = await crawlSite(home, { signal, fetcher });
-    // 40 page reads share one budget; robots, sitemap, llms.txt and the agent card are reserved separately.
-    expect(result.requests).toBe(44);
-    expect(calls).toHaveLength(44);
+    // 40 page reads share one budget; robots, sitemap, llms.txt, prompt.txt and the agent card are reserved separately.
+    expect(result.requests).toBe(45);
+    expect(calls).toHaveLength(45);
     expect(peak()).toBeLessThanOrEqual(3);
     expect(result.cacheSeconds).toBe(0);
     expect(result.bytes).toBeLessThanOrEqual(48 * 1024 * 1024);
@@ -466,7 +532,7 @@ describe("sitemaps and limits", () => {
     expect(result.cacheSeconds).toBe(0);
     expect(result.selection).toEqual([home]);
     expect(result.pages.at(-1)?.reason).toContain("deadline");
-    expect(result.requests).toBeLessThanOrEqual(6);
+    expect(result.requests).toBeLessThanOrEqual(7);
   });
 });
 

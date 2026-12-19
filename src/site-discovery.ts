@@ -8,12 +8,25 @@ export type Resource = "html" | "robots" | "sitemap";
 const tracking = /^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|dclid|mc_cid|mc_eid)$/iu;
 const privatePath = /(?:^|[/._-])(?:admin|account|myaccount|sign[-_]?(?:in|up|out)|register|log[-_]?(?:in|out)|auth|oauth|sso|profile|users?|customers?|members?|session|secret|signature|token|key|password|reset|invite|private|internal|dashboard|preview|api)(?:$|[/._-])/iu;
 const actionPath = /(?:^|[/._-])(?:cart|basket|check[-_]?out|orders?|pay|payments?|billing|subscribe|unsubscribe|delete|remove|download|reserve|book|bookings?|buy|purchase|add[-_]?to[-_]?cart|schedule|confirm|cancel|redeem)(?:$|[/._-])/iu;
+const sitemapQueryKey = /^(?:page|paged|p|part|offset|limit|sitemap|section|type|feed|lang|language|id)$/iu;
+const sitemapQueryValue = /^[a-z0-9][a-z0-9._-]{0,127}$/iu;
 
 /** No credentials, ambiguous encodings, opaque keys, action routes or arbitrary query strings. */
 export function address(raw: string, base?: URL, kind: Resource = "html"): URL {
   if (!raw || raw.length > 1024 || /[\s\\]/u.test(raw)) throw Error();
   const url = new URL(raw, base);
-  for (const key of url.searchParams.keys()) if (!tracking.test(key)) throw Error();
+  const sitemapQuery = new URLSearchParams();
+  if (kind === "sitemap") {
+    let count = 0;
+    for (const [key, value] of url.searchParams) {
+      if (tracking.test(key)) continue;
+      if (++count > 8 || !sitemapQueryKey.test(key) || !sitemapQueryValue.test(value) ||
+          privatePath.test(key) || actionPath.test(key)) throw Error();
+      sitemapQuery.append(key, value);
+    }
+  } else {
+    for (const key of url.searchParams.keys()) if (!tracking.test(key)) throw Error();
+  }
   url.hash = "";
   url.search = "";
   checkedUrl(url.href);
@@ -23,9 +36,11 @@ export function address(raw: string, base?: URL, kind: Resource = "html"): URL {
       /[a-z0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/iu.test(path) ||
       privatePath.test(path) || actionPath.test(path)) throw Error();
   if (kind === "robots" && path !== "/robots.txt") throw Error();
-  if (kind === "sitemap" && !/(?:\.xml|\/sitemap)\/?$/iu.test(path)) throw Error();
   if (kind === "html" && /\.[a-z][a-z0-9]{0,15}\/?$/iu.test(path) &&
       !/\.(?:html?|xhtml|php|aspx?|jsp)\/?$/iu.test(path)) throw Error();
+  // Sitemap endpoints often use non-.xml paths and pagination queries. The
+  // query is attached only after checkedUrl has validated the public origin.
+  if (kind === "sitemap") url.search = sitemapQuery.toString();
   return url;
 }
 
@@ -66,6 +81,7 @@ function matcher(pattern: string) {
 export function robotPolicy(text: string, origin: URL) {
   const groups: { agents: string[]; rules: Rule[] }[] = [];
   const maps = new Set<string>();
+  let mapRejected = false;
   let group: (typeof groups)[number] | undefined;
   let previousAgent = false;
   const clean = text.replace(/^\uFEFF/, "").replace(/\uFFFD/g, "");
@@ -82,9 +98,14 @@ export function robotPolicy(text: string, origin: URL) {
         groups.push(group);
       }
       group!.agents.push(value.toLowerCase());
-    } else if (key === "sitemap" && maps.size < 3) {
-      const url = local(value, origin, "sitemap");
-      if (url) maps.add(url.href);
+    } else if (key === "sitemap") {
+      if (maps.size >= 3) {
+        mapRejected = true;
+      } else {
+        const url = value ? local(value, origin, "sitemap") : undefined;
+        if (url) maps.add(url.href);
+        else mapRejected = true;
+      }
     } else if ((key === "disallow" || key === "allow") && value && group && value.length <= 2048) {
       let pattern = value;
       try { pattern = decodeURI(value); } catch { /* keep the literal pattern */ }
@@ -104,6 +125,7 @@ export function robotPolicy(text: string, origin: URL) {
   const rules = rulesFor("agentready");
   return {
     maps: [...maps],
+    mapRejected,
     allows(url: URL) {
       let path = url.pathname;
       try { path = decodeURI(path); } catch { /* match the raw path */ }
@@ -121,10 +143,13 @@ export function sitemapLinks(body: string, base: URL, partial = false) {
   const stack: string[] = [];
   const maps = new Set<string>();
   const pages = new Set<string>();
+  let root = "";
+  let complete = false;
   let text = "";
   parser.on("doctype", () => { throw Error(); });
   parser.on("opentag", tag => {
     if (stack.length > 20) throw Error();
+    if (!stack.length) root = tag.local;
     stack.push(tag.local);
     text = "";
   });
@@ -146,10 +171,17 @@ export function sitemapLinks(body: string, base: URL, partial = false) {
   });
   try {
     parser.write(body).close();
+    complete = true;
   } catch (error) {
     if (!partial || (!pages.size && !maps.size)) throw error;
   }
-  return { maps: [...maps], pages: [...pages] };
+  return {
+    maps: [...maps],
+    pages: [...pages],
+    // A valid sitemap can be empty or contain only URLs this crawl may not
+    // fetch. Its existence is still verified, so it must not be called absent.
+    valid: complete && (root === "urlset" || root === "sitemapindex"),
+  };
 }
 
 export function discover(html: string, page: URL) {
