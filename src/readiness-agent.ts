@@ -59,6 +59,41 @@ function answer(id: Id, messageId: string, data: object, text: string, output: O
   };
 }
 
+/** A2A 0.3 clients send no A2A-Version header, or "0.3", and call message/send. */
+export const isLegacyA2a = (version: string | string[] | undefined) =>
+  version === undefined || version === "0.3" || version === "";
+
+/** Rewrite a 0.3 message into the 1.0 shape the planner reads. Unknown part kinds stay invalid. */
+function fromLegacy(message: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!message) return message;
+  const role = message.role === "user" ? "ROLE_USER" : message.role === "agent" ? "ROLE_AGENT" : message.role;
+  const parts = Array.isArray(message.parts)
+    ? message.parts.map(item => {
+        const part = object(item);
+        if (!part || part.kind !== "text") return item;
+        const { kind: _kind, ...rest } = part;
+        return rest;
+      })
+    : message.parts;
+  const { kind: _kind, ...rest } = message;
+  return { ...rest, role, parts };
+}
+
+/** Rewrite a 1.0 reply for a 0.3 client: kind on the message and on every part, lower-case role. */
+export function toLegacyA2a<T>(response: T): T {
+  const result = object(object(response)?.result);
+  const message = object(result?.message);
+  if (!message) return response;
+  const parts = (Array.isArray(message.parts) ? message.parts : []).map(item => {
+    const part = object(item) ?? {};
+    return "text" in part ? { kind: "text", text: part.text } : { kind: "data", data: part.data };
+  });
+  return {
+    ...(response as object),
+    result: { kind: "message", role: "agent", messageId: message.messageId, parts },
+  } as T;
+}
+
 /** Parse before fetching so the server can debit the same scan quota as the web app. */
 export function planRpc(
   input: unknown,
@@ -70,10 +105,15 @@ export function planRpc(
   const id = request?.id;
   if (!request || request.jsonrpc !== "2.0" || !(typeof id === "string" || typeof id === "number" || id === null))
     return a2aError(null, -32600, "Invalid JSON-RPC request.");
-  if (version !== "1.0") return a2aError(id, -32009, "Use A2A-Version: 1.0.");
-  if (request.method !== "SendMessage") return a2aError(id, -32601, "Use SendMessage.");
+  const legacy = isLegacyA2a(version);
+  if (!legacy && version !== "1.0") return a2aError(id, -32009, "Use A2A-Version: 1.0 or 0.3.");
+  if (request.method === "GetTask" || request.method === "tasks/get")
+    return a2aError(id, -32001, "Task not found. Agent Ready answers each request with a message, not a task.");
+  const sendMethods = legacy ? ["message/send", "SendMessage"] : ["SendMessage"];
+  if (!sendMethods.includes(String(request.method)))
+    return a2aError(id, -32601, legacy ? "Use message/send." : "Use SendMessage.");
   const params = object(request.params);
-  const message = object(params?.message);
+  const message = legacy ? fromLegacy(object(params?.message)) : object(params?.message);
   const parts = message?.parts;
   const invalid = () => a2aError(id, -32602, "Send a public HTTPS page URL, discover URL, match CURRENCY LIMIT URL SERVICE, recheck FINGERPRINT CURRENCY LIMIT URL SERVICE, catalog, services or general in one text part.");
   if (message?.role !== "ROLE_USER" || typeof message.messageId !== "string" || !message.messageId.trim()) return invalid();
@@ -147,7 +187,9 @@ export async function reviewPageRpc(
     if (/\.[a-z0-9]{1,12}$/iu.test(leaf) && !/\.(?:html?|xhtml|php|aspx?|jsp)$/iu.test(leaf))
       throw new WebsiteError("Send a public HTML page address. This scan does not review code files.");
     const page = await fetcher(url, { accept: "text/html" });
-    if (page.privateResponse) throw new WebsiteError(publicOnly);
+    // The fetcher sends no credentials, so on the plain review a Set-Cookie or private cache header only marks
+    // an anonymous page as uncacheable; that review echoes no page text. Buyer commands echo merchant fields.
+    if (page.privateResponse && (buyer || discover)) throw new WebsiteError(publicOnly);
     if (page.redirect) return { redirect: page.redirect };
     if (page.status !== 200 || !/^text\/html(?:\s*;|$)/iu.test(page.contentType))
       throw new WebsiteError("The address did not return a public HTML page.");

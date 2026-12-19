@@ -38,7 +38,17 @@ describe("free public A2A planner", () => {
     expect(planRpc(mixed, "1.0", () => "unused")).toHaveProperty("error.code", -32602);
   });
   it("rejects unsupported version", () => {
-    expect(reply("catalog", "0.3")).toHaveProperty("error.code", -32009);
+    expect(reply("catalog", "2.0")).toHaveProperty("error.code", -32009);
+  });
+  it("accepts A2A 0.3 message/send with or without a version header", () => {
+    const legacy = {
+      jsonrpc: "2.0", id: 7, method: "message/send",
+      params: { message: { kind: "message", role: "user", messageId: "m", parts: [{ kind: "text", text: "https://shop.example/" }] } },
+    };
+    for (const version of [undefined, "0.3"])
+      expect(planRpc(legacy, version, () => "unused")).toEqual({ id: 7, scanUrl: "https://shop.example/" });
+    expect(planRpc(legacy, "1.0", () => "unused")).toHaveProperty("error.code", -32601);
+    expect(planRpc({ ...legacy, method: "tasks/get" }, undefined, () => "unused")).toHaveProperty("error.code", -32001);
   });
 });
 
@@ -54,10 +64,10 @@ describe("A2A public page review", () => {
   function fixture() {
     const fetcher = vi.fn(async () => ok);
     const app = createApp({ fetcher, nexus: null });
-    async function call(payload: unknown, path = "/api/a2a") {
+    async function call(payload: unknown, path = "/api/a2a", version: string | null = "1.0") {
       const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(payload))]), {
         method: path === "/api/a2a" ? "POST" : "GET",
-        headers: { "content-type": "application/json", "a2a-version": "1.0" },
+        headers: { "content-type": "application/json", ...(version === null ? {} : { "a2a-version": version }) },
         url: path, socket: { remoteAddress: "visitor" },
       });
       let status = 0, body;
@@ -291,7 +301,7 @@ describe("A2A public page review", () => {
     const { call, fetcher } = fixture();
     for (const change of [
       { redirect: "https://elsewhere.example/" }, { redirect: "/assets/code.js" },
-      { privateResponse: true }, { body: '<meta name="robots" content="noindex">' },
+      { body: '<meta name="robots" content="noindex">' },
       { contentType: "application/json" }, { status: 404 },
     ]) {
       fetcher.mockResolvedValueOnce({ ...ok, ...change });
@@ -299,7 +309,25 @@ describe("A2A public page review", () => {
       expect(body).toHaveProperty("error.code", -32602);
       expect(body).not.toHaveProperty("result");
     }
-    expect(fetcher).toHaveBeenCalledTimes(6);
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
+
+  it("answers an A2A 0.3 client in the 0.3 message shape", async () => {
+    const { call } = fixture();
+    const { status, body } = await call({
+      jsonrpc: "2.0", id: "x", method: "message/send",
+      params: { message: { kind: "message", role: "user", messageId: "m", parts: [{ kind: "text", text: page }] } },
+    }, "/api/a2a", null);
+    expect(status).toBe(200);
+    expect(body.result).toMatchObject({ kind: "message", role: "agent", parts: [{ kind: "data" }, { kind: "text" }] });
+  });
+
+  it("reviews an anonymous page that sets a cookie without echoing its text", async () => {
+    const { call, fetcher } = fixture();
+    fetcher.mockResolvedValueOnce({ ...ok, privateResponse: true });
+    const { body } = await call(request(page));
+    expect(body.result.message.parts[0].data.evidence.length).toBeGreaterThan(0);
+    expect(JSON.stringify(body)).not.toContain("Private fixture text");
   });
 
   it("shares the browser scan limit and keeps topic checklists independent", async () => {

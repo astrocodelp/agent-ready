@@ -11,7 +11,7 @@ import { digest, strictJson } from "./core/card.js";
 import { MAX_REVIEW_BODY } from "./attachment-review.js";
 import { createReviewGate, REVIEW_HEADER, reviewPolicyFromEnv, type ReviewPolicy } from "./review-authorization.js";
 import { websiteUrl } from "./core/website.js";
-import { a2aError, planRpc, reviewPageRpc } from "./readiness-agent.js";
+import { a2aError, isLegacyA2a, planRpc, reviewPageRpc, toLegacyA2a } from "./readiness-agent.js";
 import {
   ARTIFACTS,
   type GenerateEvent,
@@ -295,12 +295,14 @@ export function createApp(options: AppOptions = {}) {
           input = strictJson(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
         }
         catch { json(response, 400, a2aError(null, -32700, "Invalid or oversized JSON.")); return; }
-        const plan = planRpc(input, request.headers["a2a-version"], randomUUID, verifiedMessageId);
+        const version = request.headers["a2a-version"];
+        const reply = isLegacyA2a(version) ? toLegacyA2a : <T>(value: T) => value;
+        const plan = planRpc(input, version, randomUUID, verifiedMessageId);
         if ("scanUrl" in plan) {
           if (!allowScan(request, response)) return;
-          json(response, 200, await reviewPageRpc(plan, fetcher, randomUUID));
+          json(response, 200, reply(await reviewPageRpc(plan, fetcher, randomUUID)));
         } else {
-          json(response, 200, plan);
+          json(response, 200, reply(plan));
         }
         return;
       }
